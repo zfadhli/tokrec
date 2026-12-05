@@ -80,5 +80,4 @@ jobs:
         with:
           files: |
             build/npm/*.tgz
-            LICENSE
           generate_release_notes: true
