@@ -5,7 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.17.0] — 2026-12-05
+## [0.18.0] — 2026-12-05
+
+`-c <cookies.json>` now does something. Last release blamed an age-gate for a
+refusal that was really the wrong TikTok account.
+
+### Fixed
+
+- **An explicit `-c <path>` was ignored whenever Firefox had a session.** The
+  recorder resolved cookies as `firefox ?? loadCookiesFile(cookiesPath)`, so
+  auto-detection always won the flag. Measured on room `7715741255904545557`
+  while live, same instant, same URL, same user agent: the Firefox session
+  answered `status_code 4003110`; the session in `./cookies.json` answered
+  `status_code 0` with a 57 KB manifest carrying an `.flv`. Those two stores
+  were different TikTok accounts, and `4003110` is the refusing account's
+  answer, not a property of the room — `tokgo` recorded it with the same URL
+  and the same cookie strips, because it reads `./cookies.json` and nothing
+  else. `resolveCookies()` now applies the order `-c`, then Firefox, then
+  `./cookies.json`, and a `./cookies.json` that lost to another source is named
+  in a warning instead of silently skipped.
+
+- **`LOCK` said "age-protected/restricted" and sent a whole investigation down
+  a dead end.** It now reports that this session is refused (age- or
+  login-gated) and points at `-c <cookies.json>`, which is the thing that
+  actually changes the outcome.
+
+### Corrected
+
+- The `0.17.0` note that "age-gated rooms are unaffected: `@ituxlek` still
+  answers `4003110` with every idc value" was measured with one account only.
+  The idc strip is still correct and still needed; the `4003110` on that room
+  was the Firefox session's refusal, not a room gate.
+
+
 
 Stops sending a cookie TikTok computes per session, which turned a login-gated
 room into a false "private room". One new export.
