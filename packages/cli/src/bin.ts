@@ -127,6 +127,10 @@ async function main(): Promise<void> {
   // Load cookies: `-c` wins, then ./cookies.json, then Firefox
   const resolved = resolveCookies(config.cookiesPath)
   config.cookies = resolved?.cookies
+  // Named in the restricted verdict: the account that was refused is the one thing
+  // the operator has to change, and which store it came from is not guessable.
+  const store =
+    resolved?.source === "Firefox" ? "the Firefox session" : (resolved?.path ?? "no cookie store")
 
   // Suppress internal logger's console output — the Display owns the terminal
   config.logConsole = false
@@ -153,7 +157,7 @@ async function main(): Promise<void> {
   }
 
   const recorder = createRecorder(config)
-  attachDisplay(display, recorder, config.user)
+  attachDisplay(display, recorder, config.user, store)
 
   // Signal handling
   let stopping = false

@@ -19,11 +19,12 @@ afterEach(() => {
 })
 
 describe("restricted / no-stream display", () => {
-  test("userRestricted says the session is refused and points at -c", () => {
+  test("userRestricted names the store the refused session came from", () => {
     spyStdout()
-    createDisplay().userRestricted("x")
+    createDisplay().userRestricted("x", "the Firefox session")
     const out = writes.join("")
     expect(out).toContain("refused")
+    expect(out).toContain("the Firefox session is not eligible")
     expect(out).toContain("-c <cookies.json>")
   })
 

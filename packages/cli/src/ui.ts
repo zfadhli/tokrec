@@ -38,8 +38,8 @@ export interface Display {
   userOfflineRepeat(user: string, lastCheck: string): void
   /** User is live! Clears the checking spinner. */
   userLive(user: string, roomId: string): void
-  /** User is live but refused by the account gate — stream unavailable to this session. */
-  userRestricted(user: string): void
+  /** User is live but refused by the account gate — `store` names the cookie source used. */
+  userRestricted(user: string, store?: string): void
   /** User is live but no stream URL was resolved. */
   userLiveNoStream(user: string, roomId: string): void
 
@@ -153,11 +153,11 @@ export function createDisplay(): Display {
       )
     },
 
-    userRestricted(user: string): void {
+    userRestricted(user: string, store = "this session"): void {
       clearSpinner()
       offlineLineShown = false
       process.stdout.write(
-        `${tag.lock}${color.bold(color.yellow(`@${user}`))}${color.dim(" is live but this session is refused (age- or login-gated) \u2014 try another account with -c <cookies.json>")}\n`,
+        `${tag.lock}${color.bold(color.yellow(`@${user}`))}${color.dim(` is live but this session is refused (age- or login-gated) \u2014 ${store} is not eligible; try another account with -c <cookies.json>`)}\n`,
       )
     },
 
@@ -279,13 +279,14 @@ export function attachDisplay(
   display: Display,
   recorder: Pick<RecorderController, "on">,
   user: string,
+  store?: string,
 ): void {
   let lastWasLive: boolean | null = null
   let firstOfflineTime = 0
 
   recorder.on("verdict", (verdict) => {
     if (verdict.reason === "restricted") {
-      display.userRestricted(user)
+      display.userRestricted(user, store)
     } else if (verdict.reason === "no-stream-url") {
       display.userLiveNoStream(user, verdict.room?.id ?? "?")
     } else if (isLiveReason(verdict.reason)) {
