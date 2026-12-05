@@ -59,11 +59,14 @@ jobs:
       # tarballs are built with `bun pm pack` (which resolves it). The CLI is
       # published from its tarball; both tarballs are the release assets — one
       # file per package, so no two `dist/` modules can collide as assets.
+      # `--destination` resolves against `--cwd`, so a relative path lands the
+      # tarball inside the package (packages/cli/build/npm) and the publish step
+      # later finds nothing at build/npm. Both destinations are absolute.
       - name: Pack packages
         run: |
           mkdir -p build/npm
-          bun pm pack --cwd packages/tokrec --destination build/npm
-          bun pm pack --cwd packages/cli --destination build/npm
+          bun pm pack --cwd packages/tokrec --destination "$PWD/build/npm"
+          bun pm pack --cwd packages/cli --destination "$PWD/build/npm"
 
       - name: Publish cli to npm
         if: steps.published.outputs.cli_exists == 'false'
