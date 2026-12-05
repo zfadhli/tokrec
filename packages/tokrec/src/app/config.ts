@@ -15,6 +15,13 @@ import type { Verdict } from "../core/verdict"
  */
 export type CookieAuth = Record<string, string>
 
+/**
+ * Re-exported so callers who build `cookies` themselves — the CLI among them —
+ * can warn about a hint we refuse to send without hardcoding its name. `io/`
+ * is outside the barrel's bands, and this type is the cookie surface.
+ */
+export { splitCookies } from "../io/http"
+
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
 /**

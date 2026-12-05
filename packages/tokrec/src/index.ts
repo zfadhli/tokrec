@@ -23,6 +23,7 @@ export type {
   RecorderEventHandler,
   RecorderStatus,
 } from "./app/config"
+export { splitCookies } from "./app/config"
 export { createRecorder } from "./app/recorder"
 export type { TikTokErrorCode } from "./core/errors"
 export { TikTokError } from "./core/errors"

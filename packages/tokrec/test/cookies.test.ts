@@ -21,4 +21,9 @@ describe("cookie seeding", () => {
     ])
     expect(stale).toEqual([])
   })
+
+  test("reaches the public barrel, so the CLI needs no copy of the names", async () => {
+    const lib = await import("../src")
+    expect(lib.splitCookies).toBe(splitCookies)
+  })
 })

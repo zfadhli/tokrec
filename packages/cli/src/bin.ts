@@ -7,7 +7,7 @@
 import { existsSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import type { RecorderConfig } from "@zfadhli/tokrec"
-import { createRecorder, TikTokError } from "@zfadhli/tokrec"
+import { createRecorder, splitCookies, TikTokError } from "@zfadhli/tokrec"
 import * as color from "yoctocolors"
 import { extractTikTokCookiesFromFirefox, loadCookiesFile } from "./browser-cookies"
 import { type CLIResult, parseArgs } from "./cli"
@@ -134,9 +134,8 @@ async function main(): Promise<void> {
 
   if (config.cookies) {
     const loaded = config.cookies
-    // Mirrors `SERVER_COOKIES` in the library's io/http.ts: the recorder never
-    // sends these, because a stale value makes a live room look private.
-    const stale = ["tt-target-idc", "tt-target-idc-sign"].filter((name) => name in loaded)
+    // The recorder never sends these: a stale value makes a live room look private.
+    const { stale } = splitCookies(loaded)
     if (stale.length > 0) {
       display.showWarning(
         `Ignoring ${stale.join(" and ")} — TikTok computes those per session, and a stale value makes a live room look private`,
