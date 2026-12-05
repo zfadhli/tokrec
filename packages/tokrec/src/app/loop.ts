@@ -2,7 +2,7 @@
  * Polling monitor — calls a tick function on a configurable interval.
  * Fires the first tick immediately, then every N minutes.
  *
- * One external `AbortSignal` (the session's AbortScope) interrupts both the
+ * One external `AbortSignal` (the recorder's scope) interrupts both the
  * sleep and any in-flight tick; there is no private controller.
  */
 
@@ -15,17 +15,18 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
       resolve()
       return
     }
-    const timer = setTimeout(resolve, ms)
-    if (signal) {
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timer)
-          resolve()
-        },
-        { once: true },
-      )
+
+    let timer: ReturnType<typeof setTimeout>
+    // One exit path: clear the timer, drop the listener, resolve. Without the
+    // removal a long-lived signal accumulates one listener per poll interval.
+    const done = (): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener("abort", done)
+      resolve()
     }
+
+    timer = setTimeout(done, ms)
+    signal?.addEventListener("abort", done, { once: true })
   })
 }
 
