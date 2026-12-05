@@ -16,7 +16,7 @@ export type CookieAuth = Record<string, string>
 export type LogLevel = "debug" | "info" | "warn" | "error"
 
 /**
- * Machine-readable reason for a LIVE status verdict — lives in `domain/verdict.ts`.
+ * Machine-readable reason for a LIVE status verdict — lives in `core/verdict.ts`.
  */
 export type { LiveReason } from "../core/verdict"
 
@@ -124,24 +124,10 @@ export interface RecorderEventHandler {
 }
 
 /** A `RecorderConfig` with every default applied — what the recorder runs on. */
-export interface ResolvedConfig {
-  user: string
-  outputDir: string
-  interval: number
-  duration: number
-  proxy?: string
-  cookiesPath?: string
-  cookies?: CookieAuth
-  logLevel: LogLevel
-  logConsole: boolean
-  segmentMinutes: number
-  normalizeAudio: boolean
-  normalizeLoudness: number
-  normalizeCodec?: string
-  normalizeBitrate?: string
-  ratePerSecond: number
-  debug: boolean
-}
+export type ResolvedConfig = Required<
+  Omit<RecorderConfig, "proxy" | "cookies" | "cookiesPath" | "normalizeCodec" | "normalizeBitrate">
+> &
+  Pick<RecorderConfig, "proxy" | "cookies" | "cookiesPath" | "normalizeCodec" | "normalizeBitrate">
 
 /** Apply defaults once, at the entry point; nothing downstream re-reads `??`. */
 export function resolveConfig(config: RecorderConfig): ResolvedConfig {

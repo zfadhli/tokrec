@@ -1,7 +1,7 @@
 /**
  * Verdict — the per-tick liveness result and its machine-readable reason.
  *
- * Pure domain type: no I/O, no imports outside `domain/`. `reason` is derived
+ * Pure domain type: no I/O, no imports outside `core/`. `reason` is derived
  * by `verdictOf`, never passed by callers; discovery reports facts, one total
  * function decides what they mean.
  */

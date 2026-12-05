@@ -39,72 +39,61 @@ export function createWebcastApi(
   signal?: AbortSignal,
 ): WebcastReader {
   /**
-   * Shared boilerplate for Webcast room/info API calls.
-   * Handles URL construction, HTTP GET, JSON parsing, and error handling.
-   * Room-gate refusals (status_code 4003110) are reported to the caller
-   * instead of being collapsed into null; callers map failures.
-   * The caller provides an extractor for the response data.
+   * GET → JSON with the contract every Webcast call shares: gate refusals
+   * (status_code 4003110) and transport failures come back as `{ ok: false }`
+   * instead of collapsing into null. `statusCode: 0` = threw before a status.
    */
-  async function fetchFromRoomApi<T>(
-    roomId: string,
+  async function fetchJson<T>(
+    url: string,
+    label: string,
     extract: (data: Record<string, unknown>) => T | null,
   ): Promise<RoomApiResult<T>> {
     try {
-      const url = `${WEBCAST_BASE}/webcast/room/info/?aid=1988&room_id=${roomId}&type=live`
       const res = await http.get(url, signal)
-      debug(`fetchFromRoomApi: roomId=${roomId} status=${res.status}, ok=${res.ok}`)
+      debug(`${label} status=${res.status}, ok=${res.ok}`)
       if (!res.ok) return { ok: false, statusCode: res.status, body: "" }
 
       const text = await res.text()
-      debug(`fetchFromRoomApi: roomId=${roomId} returned ${text.length} bytes`)
+      debug(`${label} returned ${text.length} bytes`)
       if (text.length === 0) return { ok: true, value: null }
 
       const data = JSON.parse(text) as Record<string, unknown>
-
       // status_code 4003110 = age-protected/restricted room: report it
-      if ((data as { status_code?: unknown }).status_code === 4003110) {
-        return { ok: false, statusCode: 4003110, body: text }
-      }
+      if (data.status_code === 4003110) return { ok: false, statusCode: 4003110, body: text }
 
       return { ok: true, value: extract(data) }
     } catch {
-      // statusCode 0 = transport/parse failure before a status was available.
       return { ok: false, statusCode: 0, body: "" }
     }
   }
 
+  async function fetchFromRoomApi<T>(
+    roomId: string,
+    extract: (data: Record<string, unknown>) => T | null,
+  ): Promise<RoomApiResult<T>> {
+    return fetchJson(
+      `${WEBCAST_BASE}/webcast/room/info/?aid=1988&room_id=${roomId}&type=live`,
+      `fetchFromRoomApi: roomId=${roomId}`,
+      extract,
+    )
+  }
+
   /**
-   * Check if a room is currently alive using the lightweight
-   * /webcast/room/check_alive/ endpoint.
-   *
-   * This is faster and cheaper than fetching the full room/info response.
-   * Returns `true` if the room is live, `false` otherwise (including errors).
+   * Lightweight liveness probe: cheaper than the full room/info response.
+   * Failures read as `false`.
    *
    * Endpoint: /webcast/room/check_alive/?aid=1988&region=CH&room_ids={id}&user_is_login=true
    * Response: { "data": [{ "alive": true/false, "room_id": "..." }] }
    */
   async function fetchCheckAlive(roomId: string): Promise<boolean> {
-    try {
-      const url = `${WEBCAST_BASE}/webcast/room/check_alive/?aid=1988&region=CH&room_ids=${roomId}&user_is_login=true`
-      const res = await http.get(url, signal)
-      debug(`fetchCheckAlive: roomId=${roomId} status=${res.status}, ok=${res.ok}`)
-      if (!res.ok) return false
-
-      const text = await res.text()
-      debug(`fetchCheckAlive: roomId=${roomId} returned ${text.length} bytes`)
-      if (text.length === 0) return false
-
-      const data = JSON.parse(text) as Record<string, unknown>
-      const items = data?.data as Array<Record<string, unknown>> | undefined
-      const alive = items?.[0]?.alive === true
-      debug(`fetchCheckAlive: roomId=${roomId} alive=${alive}`)
-      return alive
-    } catch (err) {
-      debug(
-        `fetchCheckAlive: roomId=${roomId} error — ${err instanceof Error ? err.message : String(err)}`,
-      )
-      return false
-    }
+    const res = await fetchJson(
+      `${WEBCAST_BASE}/webcast/room/check_alive/?aid=1988&region=CH&room_ids=${roomId}&user_is_login=true`,
+      `fetchCheckAlive: roomId=${roomId}`,
+      (data) => (data.data as Array<{ alive?: boolean }> | undefined)?.[0]?.alive === true,
+    )
+    const alive = res.ok && res.value === true
+    debug(`fetchCheckAlive: roomId=${roomId} alive=${alive}`)
+    return alive
   }
 
   /**

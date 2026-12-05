@@ -33,7 +33,6 @@ describe("RecordingJob", () => {
         convert: async (file) => file.replace(/\.ts$/, ".mp4"),
         segment: async () => "",
       },
-      audioNormalizer: null,
       signal: new AbortController().signal,
       emitRecord: (event) => events.push(event),
       emitProgress: () => {},
@@ -69,7 +68,6 @@ describe("RecordingJob", () => {
           return `${first},0,2\n${second},2,3\n`
         },
       },
-      audioNormalizer: null,
       signal: new AbortController().signal,
       emitRecord: (event) => events.push(event),
       emitProgress: () => {},

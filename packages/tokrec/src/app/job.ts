@@ -6,10 +6,10 @@
 
 import { statSync, unlinkSync, utimesSync } from "node:fs"
 import { join, parse } from "node:path"
+import { type NormalizeOptions, type NormalizeResult, normalizeFile } from "peaknorm"
 import { TikTokError } from "../core/errors"
 import type { Logger } from "../core/log"
-import type { Converter } from "../io/media/convert"
-import type { AudioNormalizer } from "../io/media/normalize"
+import type { MediaConverter } from "../io/media/ffmpeg"
 import type {
   ProgressEvent,
   RecordEvent,
@@ -25,10 +25,16 @@ export interface RecordingJob {
 
 export interface RecordingJobDeps {
   result: RecordedFile
-  cfg: Pick<RecorderConfig, "segmentMinutes">
+  cfg: Pick<
+    RecorderConfig,
+    | "segmentMinutes"
+    | "normalizeAudio"
+    | "normalizeLoudness"
+    | "normalizeCodec"
+    | "normalizeBitrate"
+  >
   logger: Logger
-  converter: Converter
-  audioNormalizer: AudioNormalizer | null
+  converter: MediaConverter
   signal: AbortSignal
   emitRecord: (event: RecordEvent) => void
   emitProgress: (event: ProgressEvent) => void
@@ -75,12 +81,11 @@ async function run(deps: RecordingJobDeps): Promise<RecordedFile[]> {
 async function segment(deps: RecordingJobDeps): Promise<RecordedFile[]> {
   const { result, cfg, logger, signal } = deps
   const parsed = parse(result.file)
-  const segmentTime = Math.max(1, (cfg.segmentMinutes ?? 20) * 60)
+  const segmentMinutes = cfg.segmentMinutes ?? 20
+  const segmentTime = Math.max(1, segmentMinutes * 60)
   const outputPattern = join(parsed.dir, `${parsed.name}_part%d.mp4`)
 
-  logger.info(
-    `Segmenting: ${parsed.base} → ${parsed.name}_partN.mp4 (${cfg.segmentMinutes ?? 20} min each)`,
-  )
+  logger.info(`Segmenting: ${parsed.base} → ${parsed.name}_partN.mp4 (${segmentMinutes} min each)`)
   deps.setState({ state: "segmenting" })
   deps.emitRecord({
     phase: "segment",
@@ -141,10 +146,8 @@ async function segment(deps: RecordingJobDeps): Promise<RecordedFile[]> {
 
   deps.emitRecord({ phase: "segment", status: "end", segments: files.length })
 
-  if (deps.audioNormalizer) {
-    for (const recorded of files) {
-      await normalize(deps, recorded.file)
-    }
+  for (const recorded of files) {
+    await normalize(deps, recorded.file)
   }
 
   deps.setState({
@@ -174,7 +177,7 @@ async function convert(deps: RecordingJobDeps): Promise<RecordedFile[]> {
   }
   deps.emitRecord({ phase: "end", ...recorded })
 
-  if (deps.audioNormalizer) await normalize(deps, mp4File)
+  await normalize(deps, mp4File)
 
   deps.emitRecord({
     phase: "convert",
@@ -188,10 +191,32 @@ async function convert(deps: RecordingJobDeps): Promise<RecordedFile[]> {
 }
 
 async function normalize(deps: RecordingJobDeps, file: string): Promise<void> {
-  if (!deps.audioNormalizer) return
+  const { cfg, logger, signal } = deps
+  if (!cfg.normalizeAudio || signal.aborted) return
   deps.emitRecord({ phase: "normalize", status: "start", file })
+  logger.info(`Normalizing audio: ${file}`)
   try {
-    const result = await deps.audioNormalizer.normalize(file)
+    const opts: NormalizeOptions = {
+      loudness: cfg.normalizeLoudness ?? -14,
+      backup: false,
+      // Post-processing outlives a user stop only until POST_REMUX_GRACE_MS;
+      // forwarding the signal is what lets that cap bound a loudnorm pass.
+      signal,
+      onFileProgress: (f, percent, phase) =>
+        deps.emitProgress({
+          kind: "normalize",
+          file: f,
+          percent,
+          phase: phase as "analyzing" | "normalizing",
+        }),
+    }
+    if (cfg.normalizeCodec !== undefined) opts.audioCodec = cfg.normalizeCodec
+    if (cfg.normalizeBitrate !== undefined) opts.audioBitrate = cfg.normalizeBitrate
+    const result: NormalizeResult = await normalizeFile(file, opts)
+    // peaknorm resolves (not rejects) when its signal aborts, leaving the file
+    // untouched — so an abort must not be reported as a completed normalize.
+    if (signal.aborted) return
+    logger.info(`Audio normalized: ${result.output}`)
     deps.emitRecord({
       phase: "normalize",
       status: "done",
@@ -199,7 +224,10 @@ async function normalize(deps: RecordingJobDeps, file: string): Promise<void> {
       output: result.output,
     })
   } catch (err) {
+    // A stop-time abort is not a normalization failure — say nothing.
+    if (signal.aborted) return
     const message = err instanceof Error ? err.message : String(err)
+    logger.error(`Audio normalization failed: ${message}`)
     deps.emitRecord({
       phase: "normalize",
       status: "error",

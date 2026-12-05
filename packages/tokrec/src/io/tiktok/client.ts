@@ -1,19 +1,13 @@
 /**
  * TikTok API — resolves room IDs, live status, and stream URLs.
  *
- * `createTikTokClient` is a thin orchestrator: per-user cache, cache invalidation,
- * and `discover()` over sources returning `Candidate`s. The chain turns
- * failures into evidence instead of aborting. `getVerdict` is the only
+ * `createTikTokClient` is a thin orchestrator: per-tick cache, cache
+ * invalidation, and `discover()` over sources returning `Candidate`s. The chain
+ * turns failures into evidence instead of aborting. `getVerdict` is the only
  * public verdict surface.
- *
- * Architecture:
- *   createTikTokClient(httpClient) → { isRoomAlive, getLiveUrl, getVerdict }
  *
  * All public methods share a per-tick cache so the page is fetched at most once
  * per poll cycle. The optional `signal` aborts in-flight HTTP requests.
- *
- * Note: The room/enter Webcast endpoint has been deprecated due to frequent
- * 403 errors. All lookups go through room/info (reliable for live + offline).
  */
 
 import type { Logger } from "../../core/log"
@@ -57,23 +51,18 @@ export function createTikTokClient(
     createProfileSource(),
   ]
 
-  async function ensureCache(user: string): Promise<Verdict> {
-    if (cached && cachedUser === user) return cached
-    cached = await resolveVerdict(user)
-    cachedUser = user
-    return cached
-  }
-
-  function invalidateCache(): void {
-    cached = null
-    cachedUser = ""
-  }
-
   return {
-    invalidateCache,
+    invalidateCache() {
+      cached = null
+      cachedUser = ""
+    },
 
     async getVerdict(user: string): Promise<Verdict> {
-      return ensureCache(user)
+      if (!cached || cachedUser !== user) {
+        cached = await resolveVerdict(user)
+        cachedUser = user
+      }
+      return cached
     },
 
     async isRoomAlive(roomId: string): Promise<boolean> {
@@ -89,7 +78,7 @@ export function createTikTokClient(
       if (cached?.room && String(cached.room.id) === String(roomId) && cached.stream) {
         return cached.stream.url
       }
-      // Room ID, not a username: never route this through ensureCache.
+      // Room ID, not a username: never route this through the user cache.
       const res = await webcast.fetchStreamUrlFromApi(roomId)
       return res.ok ? res.value : null
     },

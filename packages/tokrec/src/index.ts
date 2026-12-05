@@ -2,7 +2,7 @@
  * Library entry point — programmatic API for the TikTok Live Recorder.
  *
  * ```ts
- * import { createRecorder } from 'tiktok-live-recorder-bun'
+ * import { createRecorder } from '@zfadhli/tokrec'
  *
  * const recorder = createRecorder({ user: 'username', outputDir: './videos' })
  * recorder.on('recording:end', (info) => console.log('Done:', info.file))

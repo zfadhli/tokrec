@@ -2,10 +2,6 @@
  * Discovery chain — one idea in one file: a source reports facts, the chain
  * turns every outcome (including a throw) into evidence, and the first room or
  * gate refusal ends it.
- *
- * Types, candidate constructors, and the runner live together because they are
- * a single contract; splitting them across `types.ts` and `candidates.ts` only
- * added import edges.
  */
 
 import type { Evidence, EvidenceOutcome, RoomRef, SourceId, StreamRef } from "../../../core/verdict"
@@ -96,17 +92,15 @@ export async function refused(
 // ─── runner ────────────────────────────────────────────────
 
 function outcomeOf(candidate: Candidate): EvidenceOutcome {
-  switch (candidate.kind) {
-    case "room":
-      return "hit"
-    case "denied":
-      return "denied"
-    case "failed":
-      return "error"
-    case "miss":
-      return "miss"
-  }
+  return OUTCOME[candidate.kind]
 }
+
+const OUTCOME = {
+  room: "hit",
+  denied: "denied",
+  failed: "error",
+  miss: "miss",
+} satisfies Record<Candidate["kind"], EvidenceOutcome>
 
 /**
  * Run discovery sources in order. A throw — sync or async — becomes a
@@ -122,16 +116,13 @@ export async function discover(
   let best: Candidate = { kind: "miss", note: "no sources configured" }
 
   for (const source of sources) {
-    const candidate = await (async (): Promise<Candidate> => {
-      try {
-        return await source.find(ctx)
-      } catch (error) {
-        ctx.debug(
-          `discover: ${source.id} threw — ${error instanceof Error ? error.message : error}`,
-        )
-        return { kind: "failed", error: error instanceof Error ? error : new Error(String(error)) }
-      }
-    })()
+    let candidate: Candidate
+    try {
+      candidate = await source.find(ctx)
+    } catch (error) {
+      ctx.debug(`discover: ${source.id} threw — ${error instanceof Error ? error.message : error}`)
+      candidate = failed(error)
+    }
     evidence.push({
       source:
         candidate.kind === "room" || candidate.kind === "denied" ? candidate.source : source.id,

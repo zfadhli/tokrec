@@ -31,17 +31,25 @@ export interface SigiState {
 
 // ─── HTML parsing ──────────────────────────────────────────
 
+/** Pull a `<script id="…" type="application/json">` block out of the page. */
+function embeddedJson(html: string, marker: RegExp): Record<string, unknown> | null {
+  const match = html.match(marker)
+  if (!match?.[1]) return null
+  try {
+    return JSON.parse(match[1]) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
 /**
  * @public Exported for testing.
  */
 export function extractSigiState(html: string): SigiState | null {
-  const match = html.match(/<script\s+id="SIGI_STATE"\s+type="application\/json">(.*?)<\/script>/)
-  if (!match?.[1]) return null
-  try {
-    return JSON.parse(match[1]) as SigiState
-  } catch {
-    return null
-  }
+  return embeddedJson(
+    html,
+    /<script\s+id="SIGI_STATE"\s+type="application\/json">(.*?)<\/script>/,
+  ) as SigiState | null
 }
 
 /**
@@ -61,20 +69,19 @@ export function extractUserFromUniversalData(html: string): {
   userId: string | null
   roomId: string | null
 } {
-  const match = html.match(
+  const data = embeddedJson(
+    html,
     /<script\s+id="__UNIVERSAL_DATA_FOR_REHYDRATION__"\s+type="application\/json">(.*?)<\/script>/,
   )
-  if (!match?.[1]) return { userId: null, roomId: null }
-  try {
-    const data = JSON.parse(match[1])
-    const scope = (data as Record<string, unknown>).__DEFAULT_SCOPE__ ?? data
-    const userDetail = scope?.["webapp.user-detail"]
-    const user = userDetail?.userInfo?.user
-    const userId = user?.id ? String(user.id) : null
-    const roomId = user?.roomId ? String(user.roomId) : null
-    return { userId, roomId }
-  } catch {
-    return { userId: null, roomId: null }
+  if (!data) return { userId: null, roomId: null }
+  const scope = (data.__DEFAULT_SCOPE__ ?? data) as Record<string, unknown>
+  const userDetail = scope["webapp.user-detail"] as
+    | { userInfo?: { user?: { id?: unknown; roomId?: unknown } } }
+    | undefined
+  const user = userDetail?.userInfo?.user
+  return {
+    userId: user?.id ? String(user.id) : null,
+    roomId: user?.roomId ? String(user.roomId) : null,
   }
 }
 
@@ -92,15 +99,17 @@ export function extractStreamUrlFast(
   try {
     const raw = liveRoom?.streamData?.pull_data?.stream_data
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    const data = (parsed as Record<string, unknown>)?.data as Record<string, unknown> | undefined
+    const parsed = JSON.parse(raw) as {
+      data?: Record<string, { main?: { flv?: string; hls?: string } }>
+    }
+    const data = parsed.data
     if (!data) return null
 
     // Try all known quality keys, preferring higher quality.
     // FLV is preferred (lower latency); HLS is the fallback.
     const qualities = ["origin", "fhd", "uhd", "hd", "sd", "ld"]
     for (const q of qualities) {
-      const entry = data[q] as { main?: { flv?: string; hls?: string } } | undefined
+      const entry = data[q]
       // Prefer FLV over HLS when both are available
       const url = entry?.main?.flv ?? entry?.main?.hls
       if (url) return url
@@ -120,22 +129,15 @@ export function extractStreamUrlFast(
  * Inspired by PR #430 (Michele0303/tiktok-live-recorder).
  */
 export function findStreamUrlRecursively(obj: unknown): string | null {
-  // Collect all candidate URLs with their preference
-  const flvUrls: string[] = []
-  const m3u8Urls: string[] = []
+  // First FLV wins; HLS is only a fallback.
+  let flv: string | null = null
+  let hls: string | null = null
 
   function walk(value: unknown): void {
     if (typeof value === "string") {
-      // Direct URL match
-      if (
-        (value.startsWith("http://") || value.startsWith("https://")) &&
-        (value.includes(".flv") || value.includes(".m3u8"))
-      ) {
-        if (value.includes(".flv")) {
-          flvUrls.push(value)
-        } else {
-          m3u8Urls.push(value)
-        }
+      if (value.startsWith("http://") || value.startsWith("https://")) {
+        if (value.includes(".flv")) flv ??= value
+        else if (value.includes(".m3u8")) hls ??= value
         return
       }
       // JSON-encoded string — parse and recurse
@@ -150,22 +152,10 @@ export function findStreamUrlRecursively(obj: unknown): string | null {
     }
 
     if (value && typeof value === "object") {
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          walk(item)
-        }
-      } else {
-        for (const val of Object.values(value as Record<string, unknown>)) {
-          walk(val)
-        }
-      }
+      for (const val of Object.values(value as Record<string, unknown>)) walk(val)
     }
   }
 
   walk(obj)
-
-  // Prefer FLV (lower latency) over HLS
-  if (flvUrls.length > 0) return flvUrls[0] as string
-  if (m3u8Urls.length > 0) return m3u8Urls[0] as string
-  return null
+  return flv ?? hls
 }

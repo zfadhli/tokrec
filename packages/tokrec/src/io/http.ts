@@ -61,7 +61,29 @@ export async function createHttpClient(config: RecorderConfig): Promise<HttpClie
     }
   }
 
-  const rateLimiter = createRateLimiter(config.ratePerSecond ?? 5)
+  // Token bucket: a minimum interval between requests. `0` or less is unlimited.
+  const minIntervalMs = config.ratePerSecond ? 1000 / config.ratePerSecond : 0
+  let lastTokenTime = 0
+
+  /** Wait for the next rate-limit token, abort-aware so a stop does not wait one out. */
+  async function waitForToken(signal: AbortSignal): Promise<void> {
+    if (minIntervalMs <= 0 || signal.aborted) return
+    const waitTime = Math.max(0, lastTokenTime + minIntervalMs - Date.now())
+    if (waitTime > 0) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, waitTime)
+        signal.addEventListener(
+          "abort",
+          () => {
+            clearTimeout(timer)
+            resolve()
+          },
+          { once: true },
+        )
+      })
+    }
+    lastTokenTime = Date.now()
+  }
 
   async function rateLimitedFetch(
     url: string,
@@ -74,7 +96,7 @@ export async function createHttpClient(config: RecorderConfig): Promise<HttpClie
     else external?.addEventListener("abort", onAbort, { once: true })
     const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
     try {
-      await rateLimiter.acquire(controller.signal)
+      await waitForToken(controller.signal)
       const res = await session.fetch(url, {
         method: options?.method,
         body: options?.body as never,
@@ -115,53 +137,6 @@ export async function createHttpClient(config: RecorderConfig): Promise<HttpClie
       ),
     close: async () => {
       await session.close()
-    },
-  }
-}
-
-// ─── rate limiting ─────────────────────────────────────────
-
-interface RateLimiter {
-  /** Wait until a rate-limit token is available, then consume it. */
-  acquire(signal?: AbortSignal): Promise<void>
-}
-
-/**
- * Token bucket: a minimum interval between requests. `0` or less is unlimited.
- * Abort-aware, so a stop does not wait out a pending token.
- */
-function createRateLimiter(tokensPerSecond: number): RateLimiter {
-  if (tokensPerSecond <= 0) {
-    return { acquire: async () => {} }
-  }
-
-  const MIN_INTERVAL_MS = 1000 / tokensPerSecond
-  let lastTokenTime = 0
-
-  return {
-    async acquire(signal?: AbortSignal): Promise<void> {
-      if (signal?.aborted) return
-
-      const now = Date.now()
-      const waitTime = Math.max(0, lastTokenTime + MIN_INTERVAL_MS - now)
-
-      if (waitTime > 0) {
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, waitTime)
-          if (signal) {
-            signal.addEventListener(
-              "abort",
-              () => {
-                clearTimeout(timer)
-                resolve()
-              },
-              { once: true },
-            )
-          }
-        })
-      }
-
-      lastTokenTime = Date.now()
     },
   }
 }

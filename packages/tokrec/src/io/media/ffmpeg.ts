@@ -1,20 +1,21 @@
 /**
  * FFmpeg — the single home for process invocation.
  *
- * Two modes: `pipeFfmpegSegment` streams stdout into a `WriteStream` (live
- * capture), `runFfmpeg` runs to completion and returns stdout (remux,
- * segment). Locating the binary lives here too, so no caller reimplements a
- * PATH lookup.
+ * Two entry points: `pipeFfmpegSegment` streams stdout into a `WriteStream`
+ * (live capture) and `createMediaConverter` builds the remux/segment capability
+ * the job consumes. Locating the binary lives here too, so no caller
+ * reimplements a PATH lookup.
  */
 
 import { type ChildProcess, spawn } from "node:child_process"
 import type { WriteStream } from "node:fs"
-import { statSync } from "node:fs"
+import { statSync, unlinkSync } from "node:fs"
 import { execa } from "execa"
 import { TikTokError } from "../../core/errors"
+import type { Logger } from "../../core/log"
 
 /** Kill FFmpeg if no output is received within this window after spawn. */
-export const FFMPEG_STARTUP_TIMEOUT = 30_000
+const FFMPEG_STARTUP_TIMEOUT = 30_000
 
 /** Find the FFmpeg binary via `Bun.which()` or a PATH search. */
 export function findFfmpegPath(): string | null {
@@ -39,7 +40,7 @@ export function findFfmpegPath(): string | null {
  * Run FFmpeg to completion and return stdout — for output that is a file
  * rather than a pipe (the segment muxer's `-segment_list pipe:1`).
  */
-export async function runFfmpeg(args: string[], signal?: AbortSignal): Promise<string> {
+async function runFfmpeg(args: string[], signal?: AbortSignal): Promise<string> {
   const ffmpegPath = findFfmpegPath()
   if (!ffmpegPath) {
     throw new TikTokError(
@@ -63,6 +64,63 @@ export async function runFfmpeg(args: string[], signal?: AbortSignal): Promise<s
     const message = err instanceof Error ? err.message : String(err)
     throw new TikTokError("ffmpeg-error", `FFmpeg failed: ${message}`)
   }
+}
+
+/** The media-processing capability `RecordingJob` depends on. */
+export interface MediaConverter {
+  /** Convert a TS file to MP4 (stream copy). Deletes the original on success. */
+  convert: (input: string) => Promise<string>
+  /** Split a file into `<name>_partN.mp4`; returns FFmpeg's CSV segment listing. */
+  segment: (input: string, segmentSeconds: number, outputPattern: string) => Promise<string>
+}
+
+export function createMediaConverter(logger?: Logger, signal?: AbortSignal): MediaConverter {
+  async function convert(input: string): Promise<string> {
+    const output = input.replace(/\.(flv|ts)$/i, ".mp4")
+    logger?.info(`Converting: ${input} → ${output}`)
+
+    await runFfmpeg(["-i", input, "-c", "copy", "-y", output], signal)
+
+    try {
+      unlinkSync(input)
+      logger?.info(`Deleted original: ${input}`)
+    } catch {
+      logger?.warn(`Could not delete original: ${input}`)
+    }
+
+    return output
+  }
+
+  async function segment(
+    input: string,
+    segmentSeconds: number,
+    outputPattern: string,
+  ): Promise<string> {
+    return runFfmpeg(
+      [
+        "-i",
+        input,
+        "-c",
+        "copy",
+        "-f",
+        "segment",
+        "-segment_time",
+        String(segmentSeconds),
+        "-reset_timestamps",
+        "1",
+        "-segment_start_number",
+        "1",
+        "-segment_list",
+        "pipe:1",
+        "-segment_list_type",
+        "csv",
+        outputPattern,
+      ],
+      signal,
+    )
+  }
+
+  return { convert, segment }
 }
 
 /**

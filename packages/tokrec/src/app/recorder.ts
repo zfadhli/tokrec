@@ -2,23 +2,27 @@
  * Recorder orchestrator — wires the TikTok client, stream download, and
  * RecordingJob into a single RecorderController.
  *
- * Policy lives in `policy/tick.ts`; this file maps a TickPlan to effects and
+ * Policy lives in `core/plan.ts`; this file maps a TickPlan to effects and
  * owns the session state those effects mutate. Everything a tick needs is
  * constructed as a `const` in `start()` and passed in, so no call site has to
  * assert a non-null module-level `let` back into existence.
  */
 
+import { EventEmitter } from "node:events"
 import { planTick, type TickFacts } from "../core/plan"
 import { verdictOf } from "../core/verdict"
 import { createHttpClient, type HttpClient } from "../io/http"
-import { type Converter, createConverter } from "../io/media/convert"
 import { downloadStream } from "../io/media/download"
-import { type AudioNormalizer, createAudioNormalizer } from "../io/media/normalize"
+import { createMediaConverter, type MediaConverter } from "../io/media/ffmpeg"
 import { createTikTokClient, type TikTokClient } from "../io/tiktok/client"
-import { type AbortScope, abortScope } from "./abort"
-import type { RecorderConfig, RecorderController, RecorderStatus } from "./config"
+import type {
+  RecorderConfig,
+  RecorderController,
+  RecorderEvent,
+  RecorderEventHandler,
+  RecorderStatus,
+} from "./config"
 import { resolveConfig } from "./config"
-import { createEventEmitter } from "./events"
 import { createRecordingJob, type RecordingJob } from "./job"
 import { createLogger } from "./logger"
 import { createPollingMonitor, type PollingMonitor } from "./loop"
@@ -30,17 +34,16 @@ const POST_REMUX_GRACE_MS = 10 * 60 * 1000
 interface TickDeps {
   client: TikTokClient
   monitor: PollingMonitor
-  scope: AbortScope
-  post: AbortScope
-  converter: Converter
-  audioNormalizer: AudioNormalizer | null
+  scope: AbortController
+  post: AbortController
+  converter: MediaConverter
 }
 
 /** What `stop()` has to join and release. */
 interface Running {
   monitor: PollingMonitor
   http: HttpClient
-  scope: AbortScope
+  scope: AbortController
 }
 
 export function createRecorder(config: RecorderConfig): RecorderController {
@@ -51,12 +54,28 @@ export function createRecorder(config: RecorderConfig): RecorderController {
     console: cfg.logConsole,
   })
 
-  const emitter = createEventEmitter()
+  // Typed over `node:events`; a throwing subscriber must not kill a recording.
+  const bus = new EventEmitter()
+  const emitter = {
+    on: bus.on.bind(bus) as RecorderController["on"],
+    off: bus.off.bind(bus) as RecorderController["off"],
+    emit: <E extends RecorderEvent>(
+      event: E,
+      ...args: Parameters<RecorderEventHandler[E]>
+    ): void => {
+      try {
+        bus.emit(event, ...args)
+      } catch {
+        // ignore — a bad subscriber must never crash the recorder
+      }
+    },
+    clear: () => bus.removeAllListeners(),
+  }
 
   // Session state — written by ticks and by the job lifecycle, read by getStatus().
   const status: RecorderStatus = { state: "idle", user: cfg.user }
   let running: Running | null = null
-  let postScope: AbortScope | null = null
+  let postScope: AbortController | null = null
   let currentJob: RecordingJob | null = null
   let recordedSec = 0
   let consecutiveErrors = 0
@@ -99,15 +118,11 @@ export function createRecorder(config: RecorderConfig): RecorderController {
         return
       }
       case "hold": {
-        if (plan.reason === "restricted") {
-          logger.warn(
-            `@${user} is live but age-protected/restricted — stream unavailable (reason: restricted, status_code 4003110, room: ${plan.room.id})`,
-          )
-        } else {
-          logger.warn(
-            `@${user} is live but no stream URL found (reason: no-stream-url, room: ${plan.room.id})`,
-          )
-        }
+        const why =
+          plan.reason === "restricted"
+            ? "age-protected/restricted — stream unavailable (reason: restricted, status_code 4003110"
+            : "no stream URL found (reason: no-stream-url"
+        logger.warn(`@${user} is live but ${why}, room: ${plan.room.id})`)
         return
       }
       case "stop": {
@@ -156,10 +171,9 @@ export function createRecorder(config: RecorderConfig): RecorderController {
 
         const job = createRecordingJob({
           result,
-          cfg: { segmentMinutes: cfg.segmentMinutes },
+          cfg,
           logger,
           converter: d.converter,
-          audioNormalizer: d.audioNormalizer,
           signal: post.signal,
           emitRecord: (event) => emitter.emit("record", event),
           emitProgress: (event) => emitter.emit("progress", event),
@@ -199,10 +213,10 @@ export function createRecorder(config: RecorderConfig): RecorderController {
       logger.warn(`start() ignored: already in state ${status.state}`)
       return
     }
-    const scope = abortScope()
+    const scope = new AbortController()
     // Post-processing outlives a user stop: Ctrl+C aborts the download, but the
     // partial .ts is still remuxed to .mp4 before the process exits.
-    const post = abortScope()
+    const post = new AbortController()
     postScope = post
     currentJob = null
     recordedSec = 0
@@ -211,24 +225,7 @@ export function createRecorder(config: RecorderConfig): RecorderController {
     logger.info(`Starting recorder for @${cfg.user}`)
     const http = await createHttpClient(cfg)
     const client = createTikTokClient(http, logger, cfg.debug, scope.signal)
-    const converter = createConverter(logger, post.signal)
-    const audioNormalizer = cfg.normalizeAudio
-      ? createAudioNormalizer(
-          {
-            loudness: cfg.normalizeLoudness,
-            audioCodec: cfg.normalizeCodec,
-            audioBitrate: cfg.normalizeBitrate,
-            onProgress: (file, percent, phase) =>
-              emitter.emit("progress", {
-                kind: "normalize",
-                file,
-                percent,
-                phase: phase as "analyzing" | "normalizing",
-              }),
-          },
-          logger,
-        )
-      : null
+    const converter = createMediaConverter(logger, post.signal)
 
     // Self-reference inside `onTick` is safe: the monitor calls it from
     // `start()`, never during construction.
@@ -237,7 +234,7 @@ export function createRecorder(config: RecorderConfig): RecorderController {
       intervalMinutes: cfg.interval,
       signal: scope.signal,
       logger,
-      onTick: () => tick({ client, monitor, scope, post, converter, audioNormalizer }),
+      onTick: () => tick({ client, monitor, scope, post, converter }),
     })
     running = { monitor, http, scope }
 
@@ -251,9 +248,9 @@ export function createRecorder(config: RecorderConfig): RecorderController {
       return
     }
     logger.info("Stopping recorder...")
-    running?.scope.close("user")
+    running?.scope.abort("user")
 
-    const grace = setTimeout(() => postScope?.close("stop-timeout"), POST_REMUX_GRACE_MS)
+    const grace = setTimeout(() => postScope?.abort("stop-timeout"), POST_REMUX_GRACE_MS)
     try {
       const job = currentJob
       if (job) {

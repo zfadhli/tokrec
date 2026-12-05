@@ -1,6 +1,5 @@
 /**
  * Logger — rotating file + console with levels.
- * Zero-dependency minimal implementation (~60 lines).
  */
 
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs"
@@ -96,18 +95,12 @@ export function createLogger(opts: {
     const ts = new Date().toISOString()
     const suffix = args.length > 0 ? ` ${args.map((a) => String(a)).join(" ")}` : ""
     const line = `[${ts}] [${level.toUpperCase()}] ${msg}${suffix}`
-    const formatted = `[${ts}] [${level.toUpperCase()}] ${msg}${suffix}`
 
-    // Console (optional — can be suppressed for file-only logging)
     if (showConsole) {
-      if (level === "error") {
-        process.stderr.write(`${LEVEL_COLORS[level]}${formatted}${RESET}\n`)
-      } else {
-        process.stdout.write(`${LEVEL_COLORS[level]}${formatted}${RESET}\n`)
-      }
+      const sink = level === "error" ? process.stderr : process.stdout
+      sink.write(`${LEVEL_COLORS[level]}${line}${RESET}\n`)
     }
 
-    // File
     try {
       rotateIfNeeded()
       appendFileSync(logFile, `${line}\n`, "utf-8")
@@ -116,18 +109,11 @@ export function createLogger(opts: {
     }
   }
 
-  return {
-    debug: (msg, ...args) => {
-      if (LEVEL_ORDER.debug >= LEVEL_ORDER[level]) write("debug", msg, args)
-    },
-    info: (msg, ...args) => {
-      if (LEVEL_ORDER.info >= LEVEL_ORDER[level]) write("info", msg, args)
-    },
-    warn: (msg, ...args) => {
-      if (LEVEL_ORDER.warn >= LEVEL_ORDER[level]) write("warn", msg, args)
-    },
-    error: (msg, ...args) => {
-      if (LEVEL_ORDER.error >= LEVEL_ORDER[level]) write("error", msg, args)
-    },
-  }
+  const log =
+    (lvl: LogLevel) =>
+    (msg: string, ...args: unknown[]): void => {
+      if (LEVEL_ORDER[lvl] >= LEVEL_ORDER[level]) write(lvl, msg, args)
+    }
+
+  return { debug: log("debug"), info: log("info"), warn: log("warn"), error: log("error") }
 }

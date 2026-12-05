@@ -1,7 +1,7 @@
 /**
  * Tick policy — pure mapping from a `Verdict` plus facts to an action.
  *
- * No I/O, no clock, no promises. `session/` executes the returned plan.
+ * No I/O, no clock, no promises. `app/recorder.ts` executes the returned plan.
  */
 
 import type { RoomRef, StreamRef, Verdict } from "./verdict"
