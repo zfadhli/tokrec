@@ -41,3 +41,4 @@ my-lib/
 recordings/
 *.mp4
 cookies.json
+build/
