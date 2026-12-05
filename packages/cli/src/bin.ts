@@ -112,14 +112,7 @@ async function main(): Promise<void> {
       return
     }
 
-    const cookies: Record<string, string> = { sessionid_ss: sessionid.trim() }
-
-    const idc = prompt("  tt-target-idc (optional, press Enter to skip):")
-    if (idc && idc.trim().length > 0) {
-      cookies["tt-target-idc"] = idc.trim()
-    }
-
-    writeFileSync(cookiesPath, `${JSON.stringify(cookies, null, 2)}\n`)
+    writeFileSync(cookiesPath, `${JSON.stringify({ sessionid_ss: sessionid.trim() }, null, 2)}\n`)
     console.log()
     console.log(`${color.green("✓")} cookies.json created at ./cookies.json`)
     console.log(`  You can now run: tokrec -u <username>`)
@@ -140,9 +133,18 @@ async function main(): Promise<void> {
   const display = createDisplay()
 
   if (config.cookies) {
+    const loaded = config.cookies
+    // Mirrors `SERVER_COOKIES` in the library's io/http.ts: the recorder never
+    // sends these, because a stale value makes a live room look private.
+    const stale = ["tt-target-idc", "tt-target-idc-sign"].filter((name) => name in loaded)
+    if (stale.length > 0) {
+      display.showWarning(
+        `Ignoring ${stale.join(" and ")} — TikTok computes those per session, and a stale value makes a live room look private`,
+      )
+    }
     const source = firefoxCookies ? "Firefox" : "cookies.json"
-    const names = Object.keys(config.cookies)
-    const detail = names.length > 1 ? ` (${names.length} cookies)` : ""
+    const names = Object.keys(loaded)
+    const detail = names.length > 1 ? ` (${names.length - stale.length} sent)` : ""
     display.showInfo(`${source} cookies loaded${detail}`)
   } else {
     display.showWarning(

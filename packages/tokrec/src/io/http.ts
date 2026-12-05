@@ -40,6 +40,34 @@ const BROWSER_HEADERS: Record<string, string> = {
   "Sec-Fetch-User": "?1",
 }
 
+/**
+ * Routing hints TikTok computes per session: the datacentre hint and its
+ * signature. Sent by hand a value from a config file is stale by definition,
+ * and `tt-target-idc=useast2a` makes `room/info` answer 4003110 — the same
+ * refusal an age-restricted room returns, so the failure reads as a private
+ * room. Measured against tokgo (`internal/tiktok/client.go`), which strips
+ * both names for the same reason.
+ */
+export const SERVER_COOKIES: readonly string[] = ["tt-target-idc", "tt-target-idc-sign"]
+
+/**
+ * Split configured cookies into the ones we may send and the ones TikTok owns.
+ * `stale` is non-empty whenever the config carries a hint we are ignoring, so
+ * the caller can say so instead of silently dropping it.
+ */
+export function splitCookies(cookies: Record<string, string>): {
+  seed: [string, string][]
+  stale: string[]
+} {
+  const seed: [string, string][] = []
+  const stale: string[] = []
+  for (const entry of Object.entries(cookies)) {
+    if (SERVER_COOKIES.includes(entry[0])) stale.push(entry[0])
+    else seed.push(entry)
+  }
+  return { seed, stale }
+}
+
 export async function createHttpClient(config: RecorderConfig): Promise<HttpClient> {
   const session: Session = await createSession({
     browser: "firefox_149",
@@ -54,10 +82,9 @@ export async function createHttpClient(config: RecorderConfig): Promise<HttpClie
   // subdomains automatically in wreq-js's cookie jar.
   if (config.cookies && "sessionid_ss" in config.cookies) {
     const domains = ["https://www.tiktok.com", "https://webcast.tiktok.com", "https://m.tiktok.com"]
+    const { seed } = splitCookies(config.cookies)
     for (const domain of domains) {
-      for (const [name, value] of Object.entries(config.cookies)) {
-        session.setCookie(name, value, domain)
-      }
+      for (const [name, value] of seed) session.setCookie(name, value, domain)
     }
   }
 

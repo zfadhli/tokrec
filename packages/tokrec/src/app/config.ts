@@ -8,8 +8,10 @@ import type { Verdict } from "../core/verdict"
 
 /**
  * TikTok cookie key-value pairs extracted from Firefox or cookies.json.
- * Includes session cookies (sessionid_ss, tt-target-idc) and any WAF
- * bypass cookies needed to avoid Slardar challenges on www.tiktok.com.
+ * Includes session cookies (sessionid_ss) and any WAF bypass cookies needed to
+ * avoid Slardar challenges on www.tiktok.com. Routing hints TikTok computes per
+ * session (`tt-target-idc`, `tt-target-idc-sign`) are dropped before sending —
+ * see `splitCookies` in `io/http.ts`.
  */
 export type CookieAuth = Record<string, string>
 

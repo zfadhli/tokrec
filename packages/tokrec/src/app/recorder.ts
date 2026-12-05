@@ -11,7 +11,7 @@
 import { EventEmitter } from "node:events"
 import { planTick, type TickFacts } from "../core/plan"
 import { verdictOf } from "../core/verdict"
-import { createHttpClient, type HttpClient } from "../io/http"
+import { createHttpClient, type HttpClient, splitCookies } from "../io/http"
 import { downloadStream } from "../io/media/download"
 import { createMediaConverter, type MediaConverter } from "../io/media/ffmpeg"
 import { createTikTokClient, type TikTokClient } from "../io/tiktok/client"
@@ -223,6 +223,7 @@ export function createRecorder(config: RecorderConfig): RecorderController {
     consecutiveErrors = 0
 
     logger.info(`Starting recorder for @${cfg.user}`)
+    warnStaleCookies(cfg.cookies, logger)
     const http = await createHttpClient(cfg)
     const client = createTikTokClient(http, logger, cfg.debug, scope.signal)
     const converter = createMediaConverter(logger, post.signal)
@@ -275,6 +276,18 @@ export function createRecorder(config: RecorderConfig): RecorderController {
     on: emitter.on,
     off: emitter.off,
   }
+}
+
+/** Say once, up front, that a routing hint from the config is being ignored. */
+function warnStaleCookies(
+  cookies: Record<string, string> | undefined,
+  logger: { warn: (msg: string) => void },
+): void {
+  const { stale } = splitCookies(cookies ?? {})
+  if (stale.length === 0) return
+  logger.warn(
+    `Ignoring ${stale.join(" and ")}: TikTok computes those per session, and a stale value makes the room API look like a private room`,
+  )
 }
 
 function lastSource(verdict: ReturnType<typeof verdictOf>): string {
