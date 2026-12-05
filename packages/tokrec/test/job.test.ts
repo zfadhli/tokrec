@@ -65,7 +65,10 @@ describe("RecordingJob", () => {
           const second = outputPattern.replace("%d", "2")
           writeFileSync(first, "1")
           writeFileSync(second, "2")
-          return `${first},0,2\n${second},2,3\n`
+          // Real ffmpeg's `-segment_list pipe:1` lists basenames, not the
+          // absolute paths it was handed.
+          const base = (p: string) => p.slice(p.lastIndexOf("/") + 1)
+          return `${base(first)},0,2\n${base(second)},2,3\n`
         },
       },
       signal: new AbortController().signal,

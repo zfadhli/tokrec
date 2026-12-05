@@ -5,7 +5,7 @@
  */
 
 import { statSync, unlinkSync, utimesSync } from "node:fs"
-import { join, parse } from "node:path"
+import { isAbsolute, join, parse } from "node:path"
 import { type NormalizeOptions, type NormalizeResult, normalizeFile } from "peaknorm"
 import { TikTokError } from "../core/errors"
 import type { Logger } from "../core/log"
@@ -105,7 +105,7 @@ async function segment(deps: RecordingJobDeps): Promise<RecordedFile[]> {
     return convert(deps)
   }
 
-  const segments = parseSegmentList(listing, segmentTime)
+  const segments = parseSegmentList(listing, segmentTime, parsed.dir)
   if (segments.length === 0) {
     logger.warn("Segmenting produced no files — falling back to whole-file conversion")
     return convert(deps)
@@ -113,13 +113,6 @@ async function segment(deps: RecordingJobDeps): Promise<RecordedFile[]> {
 
   const fileMtimeMs = statSync(result.file).mtimeMs
   const recStartMs = fileMtimeMs - result.duration * 1000
-
-  try {
-    unlinkSync(result.file)
-    logger.info(`Deleted original: ${parsed.base}`)
-  } catch {
-    logger.warn(`Could not delete original: ${parsed.base}`)
-  }
 
   const files: RecordedFile[] = []
   for (let i = 0; i < segments.length; i++) {
@@ -145,6 +138,15 @@ async function segment(deps: RecordingJobDeps): Promise<RecordedFile[]> {
   }
 
   deps.emitRecord({ phase: "segment", status: "end", segments: files.length })
+
+  // Only now that every part is on disk and readable is the crash-safe source
+  // expendable; an earlier unlink loses the recording if a part stat fails.
+  try {
+    unlinkSync(result.file)
+    logger.info(`Deleted original: ${parsed.base}`)
+  } catch {
+    logger.warn(`Could not delete original: ${parsed.base}`)
+  }
 
   for (const recorded of files) {
     await normalize(deps, recorded.file)
@@ -240,14 +242,18 @@ async function normalize(deps: RecordingJobDeps, file: string): Promise<void> {
 function parseSegmentList(
   listing: string,
   fallbackDuration: number,
+  dir: string,
 ): { file: string; duration: number }[] {
   return listing
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
     .flatMap((line) => {
-      const [file, start, end] = line.split(",").map((field) => field.replace(/^"|"$/g, ""))
-      if (!file) return []
+      const [name, start, end] = line.split(",").map((field) => field.replace(/^"|"$/g, ""))
+      if (!name) return []
+      // ffmpeg lists segment basenames even when handed an absolute pattern,
+      // so resolve against the directory the recording lives in.
+      const file = isAbsolute(name) ? name : join(dir, name)
       const duration = Number(end) - Number(start)
       return [
         { file, duration: Number.isFinite(duration) && duration > 0 ? duration : fallbackDuration },
