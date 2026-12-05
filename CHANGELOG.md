@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.17.0] — 2026-12-05
+
+Stops sending a cookie TikTok computes per session, which turned a login-gated
+room into a false "private room". One new export.
+
+### Fixed
+
+- **The recorder sent TikTok's own routing hints, and they can poison room
+  lookups.** `tt-target-idc` and `tt-target-idc-sign` are computed by TikTok
+  per session; a value copied out of Firefox or `cookies.json` is stale by
+  definition. Sent by hand, `tt-target-idc=useast2a` makes `room/info` answer
+  `4003110` — the same refusal an age-restricted room returns — so a merely
+  login-gated room was reported as private. Both names are now dropped before
+  the cookie jar is seeded, the recorder logs one line about it, and the CLI
+  says so on the terminal and reports how many cookies it actually sent
+  (`Firefox cookies loaded (22 sent)`). The interactive setup no longer asks
+  for `tt-target-idc` at all.
+
+  Measured against `tokgo` (`internal/tiktok/client.go`), which strips the same
+  two names for the same reason. Age-gated rooms are unaffected: `@ituxlek`
+  still answers `4003110` with every idc value and with none.
+
+### Added
+
+- **`splitCookies(cookies) → { seed, stale }`** is exported, so a caller that
+  builds its own cookie object can report a hint it is not sending instead of
+  hardcoding the two names. Public API is now 8 runtime values and 18 types.
+
 ## [0.16.0] — 2026-12-05
 
 Library slimming plus three bugs found by running the recorder against a real
