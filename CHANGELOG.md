@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.2] — 2026-12-05
+
+### Changed
+
+- **README rewritten against the shipped behaviour**, with a hand-authored SVG
+  hero (`assets/readme/hero.svg`, 1200×308) built from a real terminal run.
+  The old page documented an API that no longer exists — 15 events named
+  `recording:end` and `checking` (the recorder has four channels: `verdict`,
+  `record`, `progress`, `failure`), 71 tests (145), `--normalize` on by default
+  (it is off), `-o` defaulting to `./recordings` (it is `.`), a duplicated
+  cookies section, and a tip recommending `tt-target-idc` in `cookies.json` —
+  the value that makes `room/info` answer `4003110`. The CLI is documented as
+  Bun-only, the library as ESM that also imports under Node.
+
+### Fixed
+
+- **`resolveConfig` validates**, so `validateConfig` finally has a caller: a
+  library consumer passing `user: ""` or `interval: 0` gets the same refusal
+  the CLI gives instead of a recorder polling an empty username.
+
 ## [0.18.1] — 2026-12-05
 
 ### Changed

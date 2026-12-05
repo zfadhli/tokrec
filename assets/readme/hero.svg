@@ -29,8 +29,8 @@
       <rect x="234" y="196" width="92" height="34" rx="17" fill="#151a23"/>
       <text x="254" y="219" fill="#9aa4b2">MIT</text>
 
-      <rect x="336" y="196" width="146" height="34" rx="17" fill="#151a23"/>
-      <text x="356" y="219" fill="#9aa4b2">145 tests</text>
+      <rect x="336" y="196" width="92" height="34" rx="17" fill="#151a23"/>
+      <text x="356" y="219" fill="#9aa4b2">ESM</text>
     </g>
   </g>
 
