@@ -19,10 +19,12 @@ afterEach(() => {
 })
 
 describe("restricted / no-stream display", () => {
-  test("userRestricted mentions age-protected", () => {
+  test("userRestricted says the session is refused and points at -c", () => {
     spyStdout()
     createDisplay().userRestricted("x")
-    expect(writes.join("")).toContain("age-protected")
+    const out = writes.join("")
+    expect(out).toContain("refused")
+    expect(out).toContain("-c <cookies.json>")
   })
 
   test("userLiveNoStream mentions no stream URL", () => {

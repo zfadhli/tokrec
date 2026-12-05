@@ -30,6 +30,45 @@ export function loadCookiesFile(cookiesPath?: string): Record<string, string> | 
   }
 }
 
+/** Where the session cookies came from, plus any store the resolution bypassed. */
+export interface ResolvedCookies {
+  cookies: Record<string, string>
+  source: "Firefox" | "cookies.json"
+  path: string
+  /** A usable `./cookies.json` that lost to another source: a different account, possibly. */
+  shadowed: string | null
+}
+
+/**
+ * Resolve the session cookies: an explicit `-c` path wins, then Firefox, then
+ * `./cookies.json`. Firefox-first is the documented default, but an explicit
+ * path must never lose to auto-detection — the two stores can hold different
+ * TikTok accounts, and only one of them may be eligible for a given room.
+ */
+export function resolveCookies(
+  cookiesPath?: string,
+  readFirefox: () => Record<string, string> | null = extractTikTokCookiesFromFirefox,
+): ResolvedCookies | null {
+  if (cookiesPath) {
+    const fromFile = loadCookiesFile(cookiesPath)
+    return fromFile
+      ? { cookies: fromFile, source: "cookies.json", path: cookiesPath, shadowed: null }
+      : null
+  }
+  const cwdJson = join(process.cwd(), "cookies.json")
+  const firefoxCookies = readFirefox()
+  if (firefoxCookies) {
+    const fileCookies = loadCookiesFile(cwdJson)
+    const shadowed =
+      fileCookies && fileCookies.sessionid_ss !== firefoxCookies.sessionid_ss ? cwdJson : null
+    return { cookies: firefoxCookies, source: "Firefox", path: "Firefox profile", shadowed }
+  }
+  const fileCookies = loadCookiesFile(cwdJson)
+  return fileCookies
+    ? { cookies: fileCookies, source: "cookies.json", path: cwdJson, shadowed: null }
+    : null
+}
+
 /**
  * Extract TikTok session cookies from Firefox's cookie store.
  *

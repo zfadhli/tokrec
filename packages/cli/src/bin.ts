@@ -9,7 +9,7 @@ import { join } from "node:path"
 import type { RecorderConfig } from "@zfadhli/tokrec"
 import { createRecorder, splitCookies, TikTokError } from "@zfadhli/tokrec"
 import * as color from "yoctocolors"
-import { extractTikTokCookiesFromFirefox, loadCookiesFile } from "./browser-cookies"
+import { extractTikTokCookiesFromFirefox, loadCookiesFile, resolveCookies } from "./browser-cookies"
 import { type CLIResult, parseArgs } from "./cli"
 import { tmuxStart, tmuxStatus, tmuxStop } from "./tmux"
 import { attachDisplay, createDisplay } from "./ui"
@@ -122,9 +122,9 @@ async function main(): Promise<void> {
   // Record command — full recorder flow
   const config: RecorderConfig = result.config
 
-  // Load cookies: try Firefox browser first, then fall back to cookies.json
-  const firefoxCookies = extractTikTokCookiesFromFirefox()
-  config.cookies = firefoxCookies ?? loadCookiesFile(config.cookiesPath) ?? undefined
+  // Load cookies: `-c` wins, then Firefox, then ./cookies.json
+  const resolved = resolveCookies(config.cookiesPath)
+  config.cookies = resolved?.cookies
 
   // Suppress internal logger's console output — the Display owns the terminal
   config.logConsole = false
@@ -132,8 +132,8 @@ async function main(): Promise<void> {
   // Beautiful terminal display
   const display = createDisplay()
 
-  if (config.cookies) {
-    const loaded = config.cookies
+  if (resolved) {
+    const loaded = resolved.cookies
     // The recorder never sends these: a stale value makes a live room look private.
     const { stale } = splitCookies(loaded)
     if (stale.length > 0) {
@@ -141,10 +141,14 @@ async function main(): Promise<void> {
         `Ignoring ${stale.join(" and ")} — TikTok computes those per session, and a stale value makes a live room look private`,
       )
     }
-    const source = firefoxCookies ? "Firefox" : "cookies.json"
     const names = Object.keys(loaded)
     const detail = names.length > 1 ? ` (${names.length - stale.length} sent)` : ""
-    display.showInfo(`${source} cookies loaded${detail}`)
+    display.showInfo(`${resolved.source} cookies loaded${detail}`)
+    if (resolved.shadowed) {
+      display.showWarning(
+        `Ignoring ${resolved.shadowed} — pass -c ${resolved.shadowed} to record as that account`,
+      )
+    }
   } else {
     display.showWarning(
       "No TikTok cookies found — log in at tiktok.com in Firefox or create cookies.json",

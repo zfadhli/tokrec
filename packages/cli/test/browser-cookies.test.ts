@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { parseFirefoxProfilesIni } from "../src/browser-cookies"
+import { parseFirefoxProfilesIni, resolveCookies } from "../src/browser-cookies"
 
 // ─── parseFirefoxProfilesIni ──────────────────────────────────────
 
@@ -155,3 +155,56 @@ function mkIniFile(content: string): string {
   writeFileSync(path, content)
   return path
 }
+
+// ─── resolveCookies ─────────────────────────────────────────────────
+
+describe("resolveCookies", () => {
+  const firefox = () => ({ sessionid_ss: "firefox-session" })
+
+  test("an explicit -c path wins over Firefox", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tokrec-resolve-test-"))
+    const path = join(dir, "other.json")
+    writeFileSync(path, JSON.stringify({ sessionid_ss: "file-session", cf_clearance: "x" }))
+
+    const resolved = resolveCookies(path, () => {
+      throw new Error("Firefox must not be consulted when -c is given")
+    })
+
+    expect(resolved?.source).toBe("cookies.json")
+    expect(resolved?.cookies.sessionid_ss).toBe("file-session")
+    expect(resolved?.shadowed).toBeNull()
+  })
+
+  test("a missing explicit -c path returns null instead of swapping in Firefox", () => {
+    expect(resolveCookies("/nonexistent/cookies.json", firefox)).toBeNull()
+  })
+
+  test("Firefox wins over ./cookies.json but reports the shadowed file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tokrec-resolve-test-"))
+    writeFileSync(join(dir, "cookies.json"), JSON.stringify({ sessionid_ss: "cwd-session" }))
+    const cwd = process.cwd()
+    process.chdir(dir)
+    try {
+      const resolved = resolveCookies(undefined, firefox)
+      expect(resolved?.source).toBe("Firefox")
+      expect(resolved?.cookies.sessionid_ss).toBe("firefox-session")
+      expect(resolved?.shadowed).toBe(join(dir, "cookies.json"))
+    } finally {
+      process.chdir(cwd)
+    }
+  })
+
+  test("falls back to ./cookies.json when Firefox has no session", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tokrec-resolve-test-"))
+    writeFileSync(join(dir, "cookies.json"), JSON.stringify({ sessionid_ss: "cwd-session" }))
+    const cwd = process.cwd()
+    process.chdir(dir)
+    try {
+      const resolved = resolveCookies(undefined, () => null)
+      expect(resolved?.source).toBe("cookies.json")
+      expect(resolved?.cookies.sessionid_ss).toBe("cwd-session")
+    } finally {
+      process.chdir(cwd)
+    }
+  })
+})

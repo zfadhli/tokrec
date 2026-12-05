@@ -38,7 +38,7 @@ export interface Display {
   userOfflineRepeat(user: string, lastCheck: string): void
   /** User is live! Clears the checking spinner. */
   userLive(user: string, roomId: string): void
-  /** User is live but age-protected/restricted — stream unavailable. */
+  /** User is live but refused by the account gate — stream unavailable to this session. */
   userRestricted(user: string): void
   /** User is live but no stream URL was resolved. */
   userLiveNoStream(user: string, roomId: string): void
@@ -157,7 +157,7 @@ export function createDisplay(): Display {
       clearSpinner()
       offlineLineShown = false
       process.stdout.write(
-        `${tag.lock}${color.bold(color.yellow(`@${user}`))}${color.dim(" is live but age-protected/restricted \u2014 stream unavailable to this session")}\n`,
+        `${tag.lock}${color.bold(color.yellow(`@${user}`))}${color.dim(" is live but this session is refused (age- or login-gated) \u2014 try another account with -c <cookies.json>")}\n`,
       )
     },
 
