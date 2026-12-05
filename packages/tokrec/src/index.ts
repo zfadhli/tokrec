@@ -5,7 +5,8 @@
  * import { createRecorder } from '@zfadhli/tokrec'
  *
  * const recorder = createRecorder({ user: 'username', outputDir: './videos' })
- * recorder.on('recording:end', (info) => console.log('Done:', info.file))
+ * recorder.on('verdict', (v) => { if (v.reason === 'live') console.log('LIVE', v.room?.id) })
+ * recorder.on('record', (e) => { if (e.phase === 'end') console.log('Done:', e.file) })
  * await recorder.start()
  * ```
  */
