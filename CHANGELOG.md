@@ -5,6 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.16.0] — 2026-12-05
+
+Library slimming plus three bugs found by running the recorder against a real
+live stream. Public API is unchanged — `packages/tokrec/src/index.ts` exports
+the same 18 types and 7 values.
+
+### Changed
+
+- **Four single-consumer modules folded into their consumers**, deleting a file
+  and an interface per seam: `app/abort.ts` → `new AbortController()`,
+  `app/events.ts` → one typed literal over `node:events`,
+  `io/media/convert.ts` → `createMediaConverter` in `io/media/ffmpeg.ts`, and
+  `io/media/normalize.ts` → peaknorm's `normalizeFile()` called from the job.
+- **Deduplication found on the way.** `logger` built two identical strings per
+  line; `http`'s rate limiter was a factory for one closure; both `<script id=…>`
+  extractors now share one helper; `fetchCheckAlive` no longer reimplements the
+  GET/parse/refusal dance; the four-step SIGI → room/info → legacy →
+  universal-data cascade reads as a flat list of attempts;
+  `ResolvedConfig` became a type alias instead of restating `RecorderConfig`
+  field for field.
+
+  Net: 2714 → 2468 lines, 25 → 21 modules.
+
+### Fixed
+
+- **Segmented recordings failed after the capture finished.** A live `-s 1` run
+  exited with `ENOENT: no such file or directory, stat '…_part1.mp4'`. ffmpeg
+  writes the parts to the absolute pattern it is handed but lists them as
+  basenames, and the job resolved those against the CLI's working directory —
+  after already deleting the source `.ts`. The listing is now resolved against
+  the recording's directory, and the source is unlinked only once every part is
+  on disk and readable.
+- **Normalization ignored the stop-time grace cap.** The job now forwards its
+  signal to peaknorm, so `POST_REMUX_GRACE_MS` bounds a loudnorm pass too.
+  peaknorm resolves rather than rejects on abort, so an aborted normalize is no
+  longer logged as completed.
+- **The polling monitor leaked an abort listener per interval.** `sleep()`
+  dropped its listener only when the signal fired, so a long recording
+  accumulated one per poll and tripped `MaxListenersExceededWarning` on stderr.
+  One exit path now clears the timer, removes the listener, and resolves.
+
 ## [0.15.2] — 2026-10-19
 
 Documentation only. No source, build, or public API change; both packages are
