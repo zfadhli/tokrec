@@ -55,14 +55,15 @@ jobs:
         if: steps.published.outputs.lib_exists == 'false'
         run: npm publish --workspace packages/tokrec --provenance --access public
 
-      # The CLI depends on the lib through the Bun-only `workspace:` protocol,
-      # which npm neither understands nor rewrites. `bun pm pack` rewrites it to a
-      # concrete range; `npm publish <tarball>` then ships that manifest as packed.
-      - name: Pack cli with resolved workspace range
-        if: steps.published.outputs.cli_exists == 'false'
+      # npm neither understands nor rewrites the `workspace:` protocol, so both
+      # tarballs are built with `bun pm pack` (which resolves it). The CLI is
+      # published from its tarball; both tarballs are the release assets — one
+      # file per package, so no two `dist/` modules can collide as assets.
+      - name: Pack packages
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/build/npm"
-          bun pm pack --cwd packages/cli --destination "$GITHUB_WORKSPACE/build/npm"
+          mkdir -p build/npm
+          bun pm pack --cwd packages/tokrec --destination build/npm
+          bun pm pack --cwd packages/cli --destination build/npm
 
       - name: Publish cli to npm
         if: steps.published.outputs.cli_exists == 'false'
@@ -78,6 +79,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            packages/*/dist/**
+            build/npm/*.tgz
             LICENSE
           generate_release_notes: true
