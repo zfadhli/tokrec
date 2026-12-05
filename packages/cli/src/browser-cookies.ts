@@ -1,9 +1,6 @@
 /**
- * Browser cookie extraction — reads TikTok session cookies from Firefox's
- * cookie store using bun:sqlite (no external dependencies).
- *
- * Falls back to cookies.json if Firefox isn't available or if no TikTok
- * login session is found.
+ * Browser cookie extraction — reads TikTok session cookies from cookies.json,
+ * or from Firefox's cookie store via bun:sqlite (no external dependencies).
  */
 
 import { Database } from "bun:sqlite"
@@ -30,20 +27,19 @@ export function loadCookiesFile(cookiesPath?: string): Record<string, string> | 
   }
 }
 
-/** Where the session cookies came from, plus any store the resolution bypassed. */
+/** Where the session cookies came from. */
 export interface ResolvedCookies {
   cookies: Record<string, string>
   source: "Firefox" | "cookies.json"
   path: string
-  /** A usable `./cookies.json` that lost to another source: a different account, possibly. */
-  shadowed: string | null
 }
 
 /**
- * Resolve the session cookies: an explicit `-c` path wins, then Firefox, then
- * `./cookies.json`. Firefox-first is the documented default, but an explicit
- * path must never lose to auto-detection — the two stores can hold different
- * TikTok accounts, and only one of them may be eligible for a given room.
+ * Resolve the session cookies: an explicit `-c` path wins, then `./cookies.json`,
+ * then Firefox. The file comes before the browser store because a `cookies.json`
+ * is a deliberate choice — the Firefox session may be a different TikTok account,
+ * and only one of them may be eligible for a given room. An explicit `-c` path
+ * never falls through to auto-detection.
  */
 export function resolveCookies(
   cookiesPath?: string,
@@ -51,21 +47,14 @@ export function resolveCookies(
 ): ResolvedCookies | null {
   if (cookiesPath) {
     const fromFile = loadCookiesFile(cookiesPath)
-    return fromFile
-      ? { cookies: fromFile, source: "cookies.json", path: cookiesPath, shadowed: null }
-      : null
+    return fromFile ? { cookies: fromFile, source: "cookies.json", path: cookiesPath } : null
   }
   const cwdJson = join(process.cwd(), "cookies.json")
-  const firefoxCookies = readFirefox()
-  if (firefoxCookies) {
-    const fileCookies = loadCookiesFile(cwdJson)
-    const shadowed =
-      fileCookies && fileCookies.sessionid_ss !== firefoxCookies.sessionid_ss ? cwdJson : null
-    return { cookies: firefoxCookies, source: "Firefox", path: "Firefox profile", shadowed }
-  }
   const fileCookies = loadCookiesFile(cwdJson)
-  return fileCookies
-    ? { cookies: fileCookies, source: "cookies.json", path: cwdJson, shadowed: null }
+  if (fileCookies) return { cookies: fileCookies, source: "cookies.json", path: cwdJson }
+  const firefoxCookies = readFirefox()
+  return firefoxCookies
+    ? { cookies: firefoxCookies, source: "Firefox", path: "Firefox profile" }
     : null
 }
 

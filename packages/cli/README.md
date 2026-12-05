@@ -77,12 +77,15 @@ first argument.
 
 TikTok only serves some streams to logged-in sessions.
 
-- **Firefox (automatic)** — `tokrec` reads `sessionid_ss` and the Slardar WAF
-  cookie from Firefox's cookie store when it exists. No configuration needed.
-- **`cookies.json`** — pass `-c path/to/cookies.json`. The file must contain at
-  least `sessionid_ss`; other TikTok cookies may be included.
+- **`cookies.json` (preferred)** — `./cookies.json` in the working directory,
+  or `-c path/to/cookies.json`. The file must contain at least `sessionid_ss`;
+  other TikTok cookies may be included.
+- **Firefox (fallback)** — with no `cookies.json`, `tokrec` reads `sessionid_ss`
+  and the Slardar WAF cookie from Firefox's cookie store when it exists.
 
-Age-restricted lives need an account that is allowed to view them.
+Age-restricted lives need an account that is allowed to view them: a session
+refused with `4003110` is the account's answer, so switching stores or accounts
+is the fix, not a code change.
 
 ## Links
 

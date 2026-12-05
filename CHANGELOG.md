@@ -5,7 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.18.0] — 2026-12-05
+## [Unreleased]
+
+### Changed
+
+- **`./cookies.json` is now read before Firefox, not after.** The file wins
+  whenever it exists in the working directory; Firefox is the fallback, and
+  `-c <path>` still outranks both. A `cookies.json` is a deliberate choice and
+  the Firefox session is whatever happened to be logged in, which the last two
+  releases showed can be a different TikTok account — one eligible for a room
+  and one refused with `4003110`. `tokrec setup` reports the same order, and
+  both READMEs now describe it.
+
+
 
 `-c <cookies.json>` now does something. Last release blamed an age-gate for a
 refusal that was really the wrong TikTok account.

@@ -29,7 +29,7 @@
 - **Time-aligned MP4 segments** — post-recording, optionally split the stream into configurable-length MP4 segments, each independently playable
 - **Audio normalization** — EBU R128 two-pass loudness normalization via [peaknorm](https://github.com/zfadhli/peaknorm)
 - **Graceful shutdown** — responds to `SIGINT`/`SIGTERM`/`SIGHUP`. Aborts the download, flushes buffered data, converts to MP4, and exits cleanly
-- **Firefox cookie auto-detection** — reads `sessionid_ss` from Firefox's SQLite cookie store automatically (no config file needed)
+- **Firefox cookie auto-detection** — falls back to `sessionid_ss` in Firefox's SQLite cookie store when there is no `cookies.json` (no config file needed)
 - **Live progress display** — animated spinner with real-time byte count, elapsed time, and download speed
 - **Typed event system** — 15 events with typed payloads for lifecycle tracking
 - **Proxy support** — route traffic through an HTTP proxy for regional access
@@ -178,11 +178,19 @@ TikTok's Slardar WAF blocks unauthenticated requests. You must provide a valid `
 tokrec setup
 ```
 
-This checks for Firefox cookies (auto-detected) or `cookies.json`. If neither is found, it prompts you to enter your cookie value interactively.
+This checks for `cookies.json` first, then falls back to Firefox cookies. If neither is found, it prompts you to enter your cookie value interactively.
 
-### Option 1: Firefox (auto-detected)
+### Option 1: cookies.json (preferred)
 
-If you're logged into TikTok in Firefox, `tokrec` automatically reads the cookie from Firefox's SQLite store. No config file needed.
+`tokrec` reads `./cookies.json` in the working directory when it exists. Pass `-c path/to/cookies.json` to use a file elsewhere.
+
+```bash
+tokrec -u username -c ~/cookies.json
+```
+
+### Option 2: Firefox (auto-detected fallback)
+
+With no `cookies.json`, `tokrec` reads the cookie from Firefox's SQLite store when you're logged in there. No config file needed.
 
 ```bash
 tokrec -u username

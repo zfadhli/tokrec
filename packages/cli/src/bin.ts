@@ -79,24 +79,26 @@ async function main(): Promise<void> {
   }
 
   if (result.command === "setup") {
-    // 1. Check Firefox cookies
+    // 1. Check cookies.json — the file the recorder prefers
+    const cookiesPath = join(process.cwd(), "cookies.json")
+    if (existsSync(cookiesPath)) {
+      const fromFile = loadCookiesFile(cookiesPath)
+      if (fromFile) {
+        const names = Object.keys(fromFile)
+        const detail = names.length > 1 ? ` (${names.length} cookies)` : ""
+        console.log(`${color.green("✓")} cookies.json found at ./cookies.json${detail}`)
+        return
+      }
+    }
+
+    // 2. Check Firefox cookies
     const firefoxCookies = extractTikTokCookiesFromFirefox()
     if (firefoxCookies) {
       const names = Object.keys(firefoxCookies)
       const detail = names.length > 1 ? ` (${names.length} cookies)` : ""
       console.log(`${color.green("✓")} Firefox cookies detected${detail}`)
-      console.log(`  No setup needed — tokrec auto-detects Firefox cookies.`)
+      console.log(`  No setup needed — tokrec falls back to Firefox cookies.`)
       return
-    }
-
-    // 2. Check cookies.json
-    const cookiesPath = join(process.cwd(), "cookies.json")
-    if (existsSync(cookiesPath)) {
-      const fromFile = loadCookiesFile(cookiesPath)
-      if (fromFile) {
-        console.log(`${color.green("✓")} cookies.json found at ./cookies.json`)
-        return
-      }
     }
 
     // 3. No cookies found — interactive setup
@@ -122,7 +124,7 @@ async function main(): Promise<void> {
   // Record command — full recorder flow
   const config: RecorderConfig = result.config
 
-  // Load cookies: `-c` wins, then Firefox, then ./cookies.json
+  // Load cookies: `-c` wins, then ./cookies.json, then Firefox
   const resolved = resolveCookies(config.cookiesPath)
   config.cookies = resolved?.cookies
 
@@ -144,11 +146,6 @@ async function main(): Promise<void> {
     const names = Object.keys(loaded)
     const detail = names.length > 1 ? ` (${names.length - stale.length} sent)` : ""
     display.showInfo(`${resolved.source} cookies loaded${detail}`)
-    if (resolved.shadowed) {
-      display.showWarning(
-        `Ignoring ${resolved.shadowed} — pass -c ${resolved.shadowed} to record as that account`,
-      )
-    }
   } else {
     display.showWarning(
       "No TikTok cookies found — log in at tiktok.com in Firefox or create cookies.json",

@@ -172,37 +172,47 @@ describe("resolveCookies", () => {
 
     expect(resolved?.source).toBe("cookies.json")
     expect(resolved?.cookies.sessionid_ss).toBe("file-session")
-    expect(resolved?.shadowed).toBeNull()
   })
 
   test("a missing explicit -c path returns null instead of swapping in Firefox", () => {
     expect(resolveCookies("/nonexistent/cookies.json", firefox)).toBeNull()
   })
 
-  test("Firefox wins over ./cookies.json but reports the shadowed file", () => {
+  test("./cookies.json wins over Firefox", () => {
     const dir = mkdtempSync(join(tmpdir(), "tokrec-resolve-test-"))
     writeFileSync(join(dir, "cookies.json"), JSON.stringify({ sessionid_ss: "cwd-session" }))
+    const cwd = process.cwd()
+    process.chdir(dir)
+    try {
+      const resolved = resolveCookies(undefined, () => {
+        throw new Error("Firefox must not be consulted when ./cookies.json exists")
+      })
+      expect(resolved?.source).toBe("cookies.json")
+      expect(resolved?.cookies.sessionid_ss).toBe("cwd-session")
+    } finally {
+      process.chdir(cwd)
+    }
+  })
+
+  test("falls back to Firefox when there is no ./cookies.json", () => {
+    const dir = mkdtempSync(join(tmpdir(), "tokrec-resolve-test-"))
     const cwd = process.cwd()
     process.chdir(dir)
     try {
       const resolved = resolveCookies(undefined, firefox)
       expect(resolved?.source).toBe("Firefox")
       expect(resolved?.cookies.sessionid_ss).toBe("firefox-session")
-      expect(resolved?.shadowed).toBe(join(dir, "cookies.json"))
     } finally {
       process.chdir(cwd)
     }
   })
 
-  test("falls back to ./cookies.json when Firefox has no session", () => {
+  test("returns null when neither store has a session", () => {
     const dir = mkdtempSync(join(tmpdir(), "tokrec-resolve-test-"))
-    writeFileSync(join(dir, "cookies.json"), JSON.stringify({ sessionid_ss: "cwd-session" }))
     const cwd = process.cwd()
     process.chdir(dir)
     try {
-      const resolved = resolveCookies(undefined, () => null)
-      expect(resolved?.source).toBe("cookies.json")
-      expect(resolved?.cookies.sessionid_ss).toBe("cwd-session")
+      expect(resolveCookies(undefined, () => null)).toBeNull()
     } finally {
       process.chdir(cwd)
     }
