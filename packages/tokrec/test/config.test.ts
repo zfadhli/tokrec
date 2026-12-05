@@ -69,6 +69,11 @@ describe("resolveConfig", () => {
 })
 
 describe("validateConfig", () => {
+  test("resolveConfig is the caller: it validates before applying defaults", () => {
+    expect(() => resolveConfig({ user: "" })).toThrow(TikTokError)
+    expect(() => resolveConfig({ user: "u", interval: 0 })).toThrow(TikTokError)
+  })
+
   test("throws on empty user", () => {
     expect(() => validateConfig({ user: "" })).toThrow(TikTokError)
     expect(() => validateConfig({ user: "  " })).toThrow(TikTokError)

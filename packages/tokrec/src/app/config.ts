@@ -140,6 +140,9 @@ export type ResolvedConfig = Required<
 
 /** Apply defaults once, at the entry point; nothing downstream re-reads `??`. */
 export function resolveConfig(config: RecorderConfig): ResolvedConfig {
+  // The library's trust boundary: a caller that builds its own config gets the
+  // same refusal the CLI does instead of a recorder polling `--user ""`.
+  validateConfig(config)
   return {
     user: config.user,
     outputDir: config.outputDir ?? ".",

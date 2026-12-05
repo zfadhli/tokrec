@@ -42,3 +42,6 @@ recordings/
 *.mp4
 cookies.json
 build/
+
+# Recording output dropped in the working directory (user=YYYYMMDD_HHMMSS.ts)
+*=[0-9]*.ts
