@@ -5,6 +5,35 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.3] — 2026-12-06
+
+### Fixed
+
+- **The Firefox cookie store is read through a snapshot.** Opening
+  `cookies.sqlite` read-only fails with `disk I/O error` while Firefox holds it,
+  and the swallowed error surfaced as `No TikTok cookies found — log in at
+  tiktok.com in Firefox` — an operator was told to log in again when the cookies
+  were there. A running browser also keeps the table schema together with the
+  newest rows in an un-checkpointed `-wal`, so the main file alone answers
+  `no such table: moz_cookies`. `readTikTokCookies` now copies `cookies.sqlite`
+  with its `-wal` and `-shm` into a temp directory and reads that. Measured on the
+  live profile: direct open `disk I/O error`, snapshot 30 cookies.
+
+- **`[LOCK]` reports the refusal instead of naming a reason.** `room/info`
+  answers `4003110` for a room that has already finished, and for a client
+  carrying no cookies at all — the same 75 bytes — so the status never
+  established that a room was age- or login-gated. The line now says what was
+  observed, `room/info refused this session (status_code 4003110)`, and leaves
+  out the clause naming a store when no store had a session, where it used to
+  read `no cookie store is not eligible`.
+
+### Changed
+
+- **README `[LOCK]` section and `packages/cli/README.md`** describe the refusal
+  as measured: a generic `4003110` whose answer is per session, not proof of an
+  age gate. The `tt-target-idc` tip no longer claims the stale value is what
+  causes `4003110`.
+
 ## [0.18.2] — 2026-12-05
 
 ### Changed

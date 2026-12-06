@@ -1,6 +1,6 @@
 {
   "name": "@zfadhli/tokrec-cli",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "description": "TikTok live stream recorder CLI",
   "type": "module",
   "bin": {
