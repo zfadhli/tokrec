@@ -28,6 +28,27 @@ describe("restricted / no-stream display", () => {
     expect(out).toContain("-c <cookies.json>")
   })
 
+  // `room/info` answers 4003110 for an offline room too, so the display must
+  // not claim a reason the caller never established.
+  test("userRestricted states the refusal, not an inferred age gate", () => {
+    spyStdout()
+    createDisplay().userRestricted("x", "/path/cookies.json")
+    const out = writes.join("")
+    expect(out).toContain("4003110")
+    expect(out).not.toContain("age-")
+    expect(out).not.toContain("login-gated")
+  })
+
+  test("userRestricted stays grammatical when no store is known", () => {
+    spyStdout()
+    createDisplay().userRestricted("x")
+    const out = writes.join("")
+    expect(out).toContain("refused")
+    expect(out).toContain("-c <cookies.json>")
+    expect(out).not.toContain("is not eligible")
+    expect(out).not.toContain("undefined")
+  })
+
   test("userLiveNoStream mentions no stream URL", () => {
     spyStdout()
     createDisplay().userLiveNoStream("x", "123")

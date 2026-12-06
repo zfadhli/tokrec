@@ -83,9 +83,10 @@ TikTok only serves some streams to logged-in sessions.
 - **Firefox (fallback)** — with no `cookies.json`, `tokrec` reads `sessionid_ss`
   and the Slardar WAF cookie from Firefox's cookie store when it exists.
 
-Age-restricted lives need an account that is allowed to view them: a session
-refused with `4003110` is the account's answer, so switching stores or accounts
-is the fix, not a code change.
+A live that is gated for your session answers `4003110` instead of the room, so
+switching accounts is the fix, not a code change. Reading Firefox's store works
+while the browser is running — `tokrec` snapshots `cookies.sqlite` with its
+`-wal` and opens the copy.
 
 ## Links
 

@@ -140,22 +140,17 @@ Minimal file:
 ```
 
 > [!IMPORTANT]
-> Do **not** put `tt-target-idc` or `tt-target-idc-sign` in the file. TikTok computes both per session; a copied value is stale by definition and makes `room/info` answer `4003110`, so a perfectly watchable room reads as private. `tokrec` drops both names before seeding the jar and says so on the terminal.
+> Do **not** put `tt-target-idc` or `tt-target-idc-sign` in the file. TikTok computes both per session, so a copied value is stale by definition. `tokrec` drops both names before seeding the jar and says so on the terminal.
 
 ### `[LOCK]` — the session was refused
 
-`4003110` with `check_alive` still true means TikTok refused **this session**, not that the room is broken. Two causes, indistinguishable by cookie tricks:
-
-- the account is not eligible for that room (age- or login-gated);
-- a stale routing cookie was sent for a login-gated room (handled by the strip above).
-
-The fix is a different account:
+`4003110` with `check_alive` still true means TikTok refused **this session**, not that the room is broken. The status is a generic refusal and proves nothing about the room: the same 75 bytes come back for a room that has already finished, and for a client carrying no cookies at all. What is measured is that the answer is per session — one account gets the room and its `.flv` while another, on the same machine in the same second, gets `4003110`. The fix is a different account:
 
 ```text
-[LOCK] @user is live but this session is refused (age- or login-gated) — /path/cookies.json is not eligible; try another account with -c <cookies.json>
+[LOCK] @user is live but room/info refused this session (status_code 4003110) — /path/cookies.json is not eligible; try another account with -c <cookies.json>
 ```
 
-The store that lost is named, so you know which file to replace. A session that is refused as a guest is refused no matter which headers you send; `tokgo` (same endpoints, Go) hits the identical wall.
+The store that lost is named, so you know which file to replace; the clause is left out when no store had a session. `tokgo` (same endpoints, Go) hits the identical wall.
 
 ---
 

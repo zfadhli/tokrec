@@ -38,7 +38,10 @@ export interface Display {
   userOfflineRepeat(user: string, lastCheck: string): void
   /** User is live! Clears the checking spinner. */
   userLive(user: string, roomId: string): void
-  /** User is live but refused by the account gate — `store` names the cookie source used. */
+  /**
+   * User is live but `room/info` refused the session. `store` names the cookie
+   * source used, and is omitted when there was none to name.
+   */
   userRestricted(user: string, store?: string): void
   /** User is live but no stream URL was resolved. */
   userLiveNoStream(user: string, roomId: string): void
@@ -153,11 +156,12 @@ export function createDisplay(): Display {
       )
     },
 
-    userRestricted(user: string, store = "this session"): void {
+    userRestricted(user: string, store?: string): void {
       clearSpinner()
       offlineLineShown = false
+      const refused = store ? ` \u2014 ${store} is not eligible` : ""
       process.stdout.write(
-        `${tag.lock}${color.bold(color.yellow(`@${user}`))}${color.dim(` is live but this session is refused (age- or login-gated) \u2014 ${store} is not eligible; try another account with -c <cookies.json>`)}\n`,
+        `${tag.lock}${color.bold(color.yellow(`@${user}`))}${color.dim(` is live but room/info refused this session (status_code 4003110)${refused}; try another account with -c <cookies.json>`)}\n`,
       )
     },
 

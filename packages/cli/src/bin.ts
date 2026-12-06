@@ -129,8 +129,8 @@ async function main(): Promise<void> {
   config.cookies = resolved?.cookies
   // Named in the restricted verdict: the account that was refused is the one thing
   // the operator has to change, and which store it came from is not guessable.
-  const store =
-    resolved?.source === "Firefox" ? "the Firefox session" : (resolved?.path ?? "no cookie store")
+  // Undefined when no store had a session, so the display can leave the clause out.
+  const store = resolved?.source === "Firefox" ? "the Firefox session" : resolved?.path
 
   // Suppress internal logger's console output — the Display owns the terminal
   config.logConsole = false
