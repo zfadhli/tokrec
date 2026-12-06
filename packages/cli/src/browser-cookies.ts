@@ -167,41 +167,11 @@ export function findFirefoxCookieDb(): string | null {
 /** @public Exported for testing */
 export function parseFirefoxProfilesIni(iniPath: string, firefoxDir: string): string | null {
   const text = readFileSync(iniPath, "utf-8")
-
-  let defaultPath: string | null = null
-  let isRelative = true
-  let inProfile = false
-
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim()
-
-    // Section header
-    if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-      if (inProfile && defaultPath) break // found it
-      inProfile = trimmed.toLowerCase().startsWith("[profile")
-      if (inProfile) {
-        defaultPath = null
-        isRelative = true
-      }
-      continue
-    }
-
-    if (!inProfile) continue
-
-    const lower = trimmed.toLowerCase()
-    if (lower.startsWith("path=")) {
-      defaultPath = trimmed.slice(5)
-    } else if (lower.startsWith("isrelative=")) {
-      isRelative = trimmed.slice(11).trim() !== "0"
-    } else if (lower.startsWith("default=")) {
-      if (trimmed.slice(8).trim() !== "1") {
-        // Not the default profile — skip
-        inProfile = false
-        defaultPath = null
-      }
-    }
+  for (const section of text.split(/(?=^\[)/m)) {
+    if (!/^\[profile/i.test(section) || !/^default\s*=\s*1\s*$/im.test(section)) continue
+    const path = section.match(/^path\s*=\s*(.+)$/im)?.[1]?.trim()
+    if (!path) return null
+    return /^isrelative\s*=\s*0\s*$/im.test(section) ? path : join(firefoxDir, path)
   }
-
-  if (!defaultPath) return null
-  return isRelative ? join(firefoxDir, defaultPath) : defaultPath
+  return null
 }

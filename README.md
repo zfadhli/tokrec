@@ -59,7 +59,6 @@ npx @zfadhli/tokrec-cli -u username -d 10      # record 10 minutes, then exit
 - **Cookie stores** — `./cookies.json`, an explicit `-c <path>`, or Firefox's cookie store as the last resort.
 - **Live progress** — spinner with bytes, elapsed time, and speed; logs go to `tiktok-recorder.log`.
 - **Typed events** — four channels (`verdict`, `record`, `progress`, `failure`) with discriminated payloads.
-- **tmux mode** — `tokrec start -u name` survives terminal close; one session per user, so several run at once.
 - **Proxy** — `-p http://127.0.0.1:8080` for regional access.
 - **145 tests** — parsing and orchestration covered against captured TikTok HTML/JSON fixtures.
 
@@ -100,23 +99,6 @@ bun --version && ffmpeg -version | head -1
 
 `-d` and `-s` take **minutes**; the library's `duration` is seconds.
 
-### Subcommands
-
-| Command | Does |
-| --- | --- |
-| `tokrec start -u name` | Record inside a tmux session that survives terminal close |
-| `tokrec stop [-u name]` | Stop one session, or all of them |
-| `tokrec status` | List active sessions |
-| `tokrec setup` | Report which cookie store is in use, or create `cookies.json` |
-
-```bash
-tokrec start -u user1      # two users, two sessions, in parallel
-tokrec start -u user2
-tokrec status
-tmux attach -t tokrec-user1     # watch it; Ctrl+B, D to detach
-tokrec stop -u user1
-```
-
 ---
 
 ## Authentication
@@ -128,7 +110,6 @@ TikTok's Slardar WAF refuses unauthenticated requests, so a session cookie is re
 3. **Firefox** — `sessionid_ss` from Firefox's `cookies.sqlite`, when you are logged in there.
 
 ```bash
-tokrec setup                        # which store would win, right now
 tokrec -u username                  # ./cookies.json, else Firefox
 tokrec -u username -c ~/cookies.json
 ```
@@ -253,17 +234,17 @@ Also exported: `splitCookies(cookies) → { seed, stale }` (drop the two server-
 
 ## FAQ
 
-**Every user reads as offline.** No usable cookie store. Run `tokrec setup`; it reports which store won. Without one, the WAF page has no live JSON.
+**Every user reads as offline.** No usable cookie store. Create `./cookies.json` or log in at tiktok.com in Firefox; without one, the WAF page has no live JSON.
 
 **The download stops after ~30 seconds.** That is TikTok's segment length, not a failure — a fresh URL is fetched and the same file keeps growing.
 
 **A live room says `[LOCK]`.** The session was refused (`4003110`). Use an account that can watch the room; `-c` picks the store. See [Authentication](#authentication).
 
-**Several users at once?** `tokrec start -u a` then `tokrec start -u b` — one tmux session each.
+**Several users at once?** Run one `tokrec -u a` and `tokrec -u b` per terminal, or one each inside `tmux new -d -s tokrec-a 'tokrec -u a'` sessions.
 
 **Where are the logs?** `tiktok-recorder.log` in the working directory, rotated as it grows.
 
-**Does it catch a stream that starts while I'm not running?** No. Polling is the mechanism; leave `tokrec start` running.
+**Does it catch a stream that starts while I'm not running?** No. Polling is the mechanism; leave `tokrec` running.
 
 ---
 

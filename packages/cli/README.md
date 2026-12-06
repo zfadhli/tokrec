@@ -14,8 +14,8 @@ bun add -g @zfadhli/tokrec-cli   # then: tokrec -u <user>
 bunx @zfadhli/tokrec-cli -u <user>
 ```
 
-Requirements: **Bun ≥ 1.2** (the published entry point runs on Bun), **FFmpeg**
-on `PATH`, and **tmux** only for background recording.
+Requirements: **Bun ≥ 1.2** (the published entry point runs on Bun) and **FFmpeg**
+on `PATH`.
 
 ## Quick start
 
@@ -42,13 +42,6 @@ cleanly: the download aborts, the partial file is still converted to MP4.
 | Command | Purpose |
 | --- | --- |
 | `tokrec -u <user>` | Record in the foreground |
-| `tokrec start -u <user>` | Record inside a tmux session; survives terminal close |
-| `tokrec stop [-u <user>]` | Stop one background session, or all of them |
-| `tokrec status [-u <user>]` | List running background sessions |
-| `tokrec setup` | Check cookie status, or create `cookies.json` interactively |
-
-Background sessions are named `tokrec-<user>`; reattach with
-`tmux attach -t tokrec-<user>` and detach with `Ctrl+B`, `D`.
 
 ## Options
 
@@ -82,6 +75,16 @@ TikTok only serves some streams to logged-in sessions.
   other TikTok cookies may be included.
 - **Firefox (fallback)** — with no `cookies.json`, `tokrec` reads `sessionid_ss`
   and the Slardar WAF cookie from Firefox's cookie store when it exists.
+
+### Writing `cookies.json` by hand
+
+`tokrec` uses `./cookies.json` when present, else the Firefox cookie store. To
+write it yourself, copy the `sessionid_ss` cookie for tiktok.com from any
+browser's devtools (Application → Cookies) into `./cookies.json`:
+
+```json
+{ "sessionid_ss": "<value>" }
+```
 
 A live that is gated for your session answers `4003110` instead of the room, so
 switching accounts is the fix, not a code change. Reading Firefox's store works

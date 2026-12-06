@@ -4,15 +4,12 @@
  * The record flow's output wiring lives in `ui.attachDisplay`.
  */
 
-import { existsSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
 import type { RecorderConfig } from "@zfadhli/tokrec"
 import { createRecorder, splitCookies, TikTokError } from "@zfadhli/tokrec"
 import * as color from "yoctocolors"
-import { extractTikTokCookiesFromFirefox, loadCookiesFile, resolveCookies } from "./browser-cookies"
+import { resolveCookies } from "./browser-cookies"
 import { type CLIResult, parseArgs } from "./cli"
-import { tmuxStart, tmuxStatus, tmuxStop } from "./tmux"
-import { attachDisplay, createDisplay } from "./ui"
+import { attachDisplay, info, say, stopDisplay, warn } from "./ui"
 
 async function main(): Promise<void> {
   let result: CLIResult
@@ -27,100 +24,6 @@ async function main(): Promise<void> {
     throw err
   }
 
-  // Handle tmux subcommands
-  if (result.command === "start") {
-    // Extract user from args to build session name
-    const userMatch = result.args.find((_, i, a) => a[i - 1] === "--user" || a[i - 1] === "-u")
-    if (!userMatch) {
-      console.error(`${color.red("Error:")} --user is required for "start" command`)
-      process.exit(1)
-    }
-    const cmd = `tokrec ${result.args.join(" ")}`
-    try {
-      await tmuxStart(userMatch, cmd)
-      console.log(`${color.green("✓")} Session "tokrec-${userMatch}" started in background`)
-      console.log(`  tmux attach -t tokrec-${userMatch}   — view live output`)
-      console.log(`  tokrec stop -u ${userMatch}             — stop recording`)
-    } catch (err) {
-      console.error(`${color.red("Error:")} ${err instanceof Error ? err.message : String(err)}`)
-      process.exit(1)
-    }
-    return
-  }
-
-  if (result.command === "stop") {
-    try {
-      await tmuxStop(result.user)
-      if (result.user) {
-        console.log(`${color.green("✓")} Session "tokrec-${result.user}" stopped`)
-      } else {
-        console.log(`${color.green("✓")} All tokrec sessions stopped`)
-      }
-    } catch (err) {
-      console.error(`${color.red("Error:")} ${err instanceof Error ? err.message : String(err)}`)
-      process.exit(1)
-    }
-    return
-  }
-
-  if (result.command === "status") {
-    const sessions = await tmuxStatus(result.user)
-    if (sessions.length === 0) {
-      console.log(
-        `${color.gray("○")} No active session${result.user ? ` for "${result.user}"` : ""}`,
-      )
-    } else {
-      for (const s of sessions) {
-        console.log(`${color.green("●")} tokrec-${s.user}`)
-        console.log(`  tmux attach -t ${s.session}   — view live output`)
-      }
-    }
-    return
-  }
-
-  if (result.command === "setup") {
-    // 1. Check cookies.json — the file the recorder prefers
-    const cookiesPath = join(process.cwd(), "cookies.json")
-    if (existsSync(cookiesPath)) {
-      const fromFile = loadCookiesFile(cookiesPath)
-      if (fromFile) {
-        const names = Object.keys(fromFile)
-        const detail = names.length > 1 ? ` (${names.length} cookies)` : ""
-        console.log(`${color.green("✓")} cookies.json found at ./cookies.json${detail}`)
-        return
-      }
-    }
-
-    // 2. Check Firefox cookies
-    const firefoxCookies = extractTikTokCookiesFromFirefox()
-    if (firefoxCookies) {
-      const names = Object.keys(firefoxCookies)
-      const detail = names.length > 1 ? ` (${names.length} cookies)` : ""
-      console.log(`${color.green("✓")} Firefox cookies detected${detail}`)
-      console.log(`  No setup needed — tokrec falls back to Firefox cookies.`)
-      return
-    }
-
-    // 3. No cookies found — interactive setup
-    console.log(`${color.yellow("⚠")} No TikTok cookies found.`)
-    console.log()
-    console.log(`You need a valid sessionid_ss cookie to bypass TikTok's WAF.`)
-    console.log(`Either log in to TikTok in Firefox (auto-detected), or enter manually:`)
-    console.log()
-
-    const sessionid = prompt("  sessionid_ss cookie value:")
-    if (!sessionid || sessionid.trim().length === 0) {
-      console.log(`${color.red("✗")} No cookie provided. Setup cancelled.`)
-      return
-    }
-
-    writeFileSync(cookiesPath, `${JSON.stringify({ sessionid_ss: sessionid.trim() }, null, 2)}\n`)
-    console.log()
-    console.log(`${color.green("✓")} cookies.json created at ./cookies.json`)
-    console.log(`  You can now run: tokrec -u <username>`)
-    return
-  }
-
   // Record command — full recorder flow
   const config: RecorderConfig = result.config
 
@@ -132,32 +35,27 @@ async function main(): Promise<void> {
   // Undefined when no store had a session, so the display can leave the clause out.
   const store = resolved?.source === "Firefox" ? "the Firefox session" : resolved?.path
 
-  // Suppress internal logger's console output — the Display owns the terminal
+  // Suppress internal logger's console output — ui.ts owns the terminal
   config.logConsole = false
-
-  // Beautiful terminal display
-  const display = createDisplay()
 
   if (resolved) {
     const loaded = resolved.cookies
     // The recorder never sends these: a stale value makes a live room look private.
     const { stale } = splitCookies(loaded)
     if (stale.length > 0) {
-      display.showWarning(
+      warn(
         `Ignoring ${stale.join(" and ")} — TikTok computes those per session, and a stale value makes a live room look private`,
       )
     }
     const names = Object.keys(loaded)
     const detail = names.length > 1 ? ` (${names.length - stale.length} sent)` : ""
-    display.showInfo(`${resolved.source} cookies loaded${detail}`)
+    info(`${resolved.source} cookies loaded${detail}`)
   } else {
-    display.showWarning(
-      "No TikTok cookies found — log in at tiktok.com in Firefox or create cookies.json",
-    )
+    warn("No TikTok cookies found — log in at tiktok.com in Firefox or create cookies.json")
   }
 
   const recorder = createRecorder(config)
-  attachDisplay(display, recorder, config.user, store)
+  attachDisplay(recorder, config.user, store)
 
   // Signal handling
   let stopping = false
@@ -168,9 +66,9 @@ async function main(): Promise<void> {
     process.off("SIGINT", handleSignal)
     process.off("SIGTERM", handleSignal)
     process.off("SIGHUP", handleSignal)
-    display.showInfo("Shutting down gracefully...")
+    info("Shutting down gracefully...")
     await recorder.stop()
-    display.stop()
+    stopDisplay()
     process.exit(0)
   }
 
@@ -179,20 +77,23 @@ async function main(): Promise<void> {
   process.on("SIGHUP", handleSignal)
 
   // Show initial status and start the recorder
-  display.pollingStarted(config.interval ?? 3)
+  say(
+    "info",
+    `${color.dim("Polling started (every ")}${color.bold(color.yellow(String(config.interval ?? 3)))}${color.dim(" min)")}`,
+  )
   try {
     await recorder.start()
   } catch (err) {
     if (err instanceof TikTokError) {
-      display.showError(`[${err.code}] ${err.message}`)
+      say("err", color.red(`[${err.code}] ${err.message}`))
     } else {
-      display.showError(`Unexpected error: ${err instanceof Error ? err.message : String(err)}`)
+      say("err", color.red(`Unexpected error: ${err instanceof Error ? err.message : String(err)}`))
     }
     process.off("SIGINT", handleSignal)
     process.off("SIGTERM", handleSignal)
     process.off("SIGHUP", handleSignal)
     await recorder.stop()
-    display.stop()
+    stopDisplay()
     process.exit(1)
   }
 }
