@@ -4,8 +4,8 @@
  */
 
 import { Database } from "bun:sqlite"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { homedir } from "node:os"
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 
 /**
@@ -61,18 +61,35 @@ export function resolveCookies(
 /**
  * Extract TikTok session cookies from Firefox's cookie store.
  *
- * Queries ALL cookies for TikTok domains from Firefox, including the
- * Slardar WAF challenge cookie which is needed to bypass bot detection.
- *
- * Returns null if Firefox isn't found, cookies can't be read, or no
- * sessionid_ss cookie exists (without which the session is useless).
+ * Returns all TikTok cookies, including the Slardar WAF challenge cookie, and
+ * null when Firefox isn't found or the store carries no `sessionid_ss`.
  */
 export function extractTikTokCookiesFromFirefox(): Record<string, string> | null {
   const dbPath = findFirefoxCookieDb()
   if (!dbPath) return null
+  return readTikTokCookies(dbPath)
+}
 
+/**
+ * Read TikTok cookies out of a `cookies.sqlite`, through a snapshot copy rather
+ * than the live file.
+ *
+ * Two measured reasons. Opening Firefox's database read-only fails with
+ * `disk I/O error` while the browser holds it. And a running browser keeps the
+ * schema together with the newest rows in an un-checkpointed `-wal`, so a copy
+ * of the main file alone answers `no such table: moz_cookies` — the `-wal` and
+ * `-shm` have to travel with it.
+ */
+export function readTikTokCookies(dbPath: string): Record<string, string> | null {
+  let dir: string | null = null
   try {
-    const db = new Database(dbPath, { readonly: true })
+    dir = mkdtempSync(join(tmpdir(), "tokrec-firefox-"))
+    for (const suffix of ["", "-wal", "-shm"]) {
+      const src = `${dbPath}${suffix}`
+      if (existsSync(src)) copyFileSync(src, join(dir, `cookies.sqlite${suffix}`))
+    }
+
+    const db = new Database(join(dir, "cookies.sqlite"), { readonly: true })
     try {
       const rows = db
         .query(
@@ -82,8 +99,7 @@ export function extractTikTokCookiesFromFirefox(): Record<string, string> | null
         .all() as Array<{ name: string; value: string }>
 
       // Require sessionid_ss — without it the session is useless
-      const hasSession = rows.some((r) => r.name === "sessionid_ss")
-      if (!hasSession) return null
+      if (!rows.some((r) => r.name === "sessionid_ss")) return null
 
       const cookies: Record<string, string> = {}
       for (const row of rows) {
@@ -95,6 +111,8 @@ export function extractTikTokCookiesFromFirefox(): Record<string, string> | null
     }
   } catch {
     return null
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true })
   }
 }
 

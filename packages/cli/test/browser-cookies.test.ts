@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test"
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { parseFirefoxProfilesIni, resolveCookies } from "../src/browser-cookies"
+import { parseFirefoxProfilesIni, readTikTokCookies, resolveCookies } from "../src/browser-cookies"
 
 // ─── parseFirefoxProfilesIni ──────────────────────────────────────
 
@@ -144,6 +144,68 @@ describe("cookie SQLite query", () => {
     } finally {
       readDb.close()
     }
+  })
+
+  test("drops hosts that are not TikTok", () => {
+    const cookies = readTikTokCookies(dbPath)
+    expect(cookies?.sessionid_ss).toBe("test_session_id_12345")
+    expect(cookies?.other_cookie).toBeUndefined()
+  })
+})
+
+// ─── readTikTokCookies ──────────────────────────────────────────────
+
+/**
+ * A running Firefox keeps the newest cookies in a non-checkpointed `-wal`: the
+ * table schema and the rows live there, and the main file has neither. The
+ * reader has to see through the snapshot, and must never touch the live file.
+ */
+describe("readTikTokCookies", () => {
+  let tmpDir: string
+  let dbPath: string
+  let writer: Database | null = null
+
+  beforeAll(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), "tokrec-ff-read-"))
+    dbPath = join(tmpDir, "cookies.sqlite")
+    writer = new Database(dbPath, { create: true })
+    writer.run("PRAGMA journal_mode=WAL")
+    writer.run("PRAGMA wal_autocheckpoint=0")
+    writer.run("CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT)")
+    writer.run(`
+      INSERT INTO moz_cookies (name, value, host) VALUES
+        ('sessionid_ss', 'wal_session', '.tiktok.com'),
+        ('ttwid', 'wal_ttwid', '.tiktok.com'),
+        ('foreign', 'nope', '.example.com')
+    `)
+  })
+
+  afterAll(() => {
+    writer?.close()
+    if (tmpDir && existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true })
+  })
+
+  test("reads cookies and schema that only exist in an un-checkpointed -wal", () => {
+    expect(existsSync(`${dbPath}-wal`)).toBe(true)
+    const cookies = readTikTokCookies(dbPath)
+    expect(cookies?.sessionid_ss).toBe("wal_session")
+    expect(cookies?.ttwid).toBe("wal_ttwid")
+  })
+
+  test("returns null when there is no sessionid_ss row", () => {
+    const path = join(tmpDir, "no-session.sqlite")
+    const db = new Database(path, { create: true })
+    db.run("CREATE TABLE moz_cookies (name TEXT, value TEXT, host TEXT)")
+    db.run(`INSERT INTO moz_cookies VALUES ('ttwid', 'x', '.tiktok.com')`)
+    db.close()
+    expect(readTikTokCookies(path)).toBeNull()
+  })
+
+  test("returns null instead of throwing when the file is not a cookie db", () => {
+    const path = join(tmpDir, "garbage.sqlite")
+    writeFileSync(path, "not a database")
+    expect(readTikTokCookies(path)).toBeNull()
+    expect(readTikTokCookies(join(tmpDir, "missing.sqlite"))).toBeNull()
   })
 })
 
