@@ -1,16 +1,28 @@
 # Tickets — delete half of `packages/cli`
 
-Base commit `793d859` (`v0.18.4`). **Status: run complete 2026-12-06, five of seven tickets landed, tree green, nothing committed, nothing published.** Supersedes `.crew/spec.md` (resolver-chain plan, shipped — its ledger is closed, not archived here).
+Base commit `793d859` (`v0.18.4`). **Status: shipped as `v0.19.0` on 2026-12-06.** Six of seven tickets landed (t5 closed the seventh, and the operator took t6 anyway), tree green, published and verified live. Supersedes `.crew/spec.md` (resolver-chain plan, shipped — its ledger is closed, not archived here).
+
+## Release
+
+| fact | value |
+|---|---|
+| tag | `v0.19.0` → `3556819` |
+| commits | `7b990a9 refactor(cli): cut the cli to a third less code` · `3556819 chore(release): 0.19.0` |
+| publish run | `47610557542` — all 12 steps success |
+| npm | `@zfadhli/tokrec@0.19.0`, `@zfadhli/tokrec-cli@0.19.0`, both tarballs `200`, cli deps `{"@zfadhli/tokrec":"^0.19.0", execa, yocto-spinner, yoctocolors}` — no `cac` |
+| GitHub release | not draft, not prerelease, assets `zfadhli-tokrec-0.19.0.tgz` (75649 B) and `zfadhli-tokrec-cli-0.19.0.tgz` (16147 B) |
+| published smoke | `bun add @zfadhli/tokrec-cli@0.19.0` into a temp app, 75 s record run: `tokrec v0.19.0` → `[WARN] Ignoring tt-target-idc-sign…` → `[INFO] Firefox cookies loaded (28 sent)` → `[INFO] Polling started (every 1 min)` → `[OFF] @tiktok is offline` → in-place `\x1b[1A\r` rewrite → `[INFO] Shutting down gracefully...` |
+| npm lag | both versions 404'd for ~2 min after the run, then `200` — the known per-tarball processing delay, not a publish failure |
 
 ## Result
 
-`wc -l packages/cli/src/*.ts` — **1097 → 693, −404 lines, −36.8%**.
+`wc -l packages/cli/src/*.ts` — **1097 → 613, −484 lines, −44.1%**.
 
 | file | before | after |
 |---|---|---|
 | `bin.ts` | 203 | 104 |
 | `browser-cookies.ts` | 207 | 177 |
-| `cli.ts` | 252 | 213 |
+| `cli.ts` | 252 | 133 |
 | `ui.ts` | 342 | 199 |
 | `tmux.ts` | 93 | deleted |
 
@@ -18,7 +30,7 @@ Gate at the end, from the repo root: `bun run typecheck` exit 0 · `bun test` **
 
 **All four gate numbers are identical to trunk.** No test was deleted or weakened; the only test file edited is `test/ui.test.ts`, where the seven assertions are byte-identical and only the driver changed (the `Display` object they called no longer exists, so they emit recorder events instead).
 
-**Half (549) was not reached, and the plan predicted that.** t1–t4 measured −404. The remaining −144 was the `parseArgs` rewrite (t6), which t5 measured at −82 and therefore closed: the t6 threshold was ≥120 lines. t6's variant exists at `/tmp/parseargs-spike/src/cli.ts` (131 lines) with `18 pass / 0 fail`, `tsc` exit 0, byte-identical `RecorderConfig` across all 14 fields, and it additionally makes the documented `tokrec someuser` positional work. Landing it is a one-word operator decision, not a technical one: its `--help` text changes shape.
+**Half (549) was not reached.** t1–t4 measured −404 (693). t5 measured the `parseArgs` rewrite at −82 against its own ≥120 threshold and closed t6; the operator then took it anyway, which brought the total to **−484 (613, −44.1%)**. That is 64 short of half, and the remaining lines are all capability: the last stretch would be documented record flags at roughly 8 lines each.
 
 ## The metric
 
@@ -40,7 +52,7 @@ Presentation collapse measured both ways before any ticket was written:
 | t3 | delete the tmux subsystem | −169 | −196 | **landed** |
 | t4 | delete the `setup` command | −50 | −51 | **landed** |
 | t5 | spike: `node:util parseArgs` | measure | −82, under threshold | **closed** |
-| t6 | land the stdlib parser | needs ≥120 | −82 | **not landed — operator call** |
+| t6 | land the stdlib parser | needs ≥120 | −80 | **landed on operator go** |
 | t7 | gate, measured total, docs | — | — | **done** |
 
 ---
@@ -85,10 +97,13 @@ Presentation collapse measured both ways before any ticket was written:
 - [x] **bonus measured:** wiring `allowPositionals` to the user costs +2 lines and makes `tokrec someuser` behave as both READMEs claim. No test changes.
 - [x] **verdict:** −82 does not clear the ≥120 threshold. **t6 closed.** The variant is parked at `/tmp/parseargs-spike/src/cli.ts` with the `--help` diff recorded above.
 
-## t6 — land the stdlib argument parser — not landed
+## t6 — land the stdlib argument parser — landed on operator go
 
-- [ ] depends on: t4, t5 with a saving ≥ 120. **t5 measured −82, so this ticket does not run.** Its content is preserved in t5.
-- If the operator wants it: copy `/tmp/parseargs-spike/src/cli.ts` into the package, drop `cac` from `packages/cli/package.json`, update `bun.lock`, re-run the gate, and review the `--help` diff. Expected total **611 lines (−44%)**.
+- [x] **change:** the t5 variant into `src/cli.ts`; `cac` removed from `packages/cli/package.json` with `bun remove cac`; `bun.lock` refreshed. Two amendments over the spike: the missing-user message keeps its `. Use --help for usage.` suffix on both the no-args and `--version` paths, and the stderr banner moved behind `toConfig`, so a parse failure prints no banner — which is what the `cac` build did.
+- [x] **result:** `cli.ts` 213 → 133. Total `packages/cli/src` **613**, −484 (−44.1%). The packed manifest resolves `@zfadhli/tokrec@^0.19.0` and carries no `cac`.
+- [x] **verify:** `bun test packages/cli/test/cli.test.ts` 18 pass / 0 fail, assertions untouched · full gate unchanged at 151 pass / 0 fail / 263 expect() · `rg -n cac packages/cli` exit 1 · build exit 0.
+- [x] **live:** `--help` exits 0 with the 18-line block · `--version` prints `tokrec/0.19.0` then the missing-user error, exit 1, quirk preserved per `AGENTS.md` · `tokrec someuser -i 5` now yields `{user:"someuser", outputDir:".", interval:5}` · `--nope` fails with `Unknown option '--nope'`.
+- [x] **review:** operator authorised on "take t6, then release 0.19.0".
 
 ## t7 — gate, measured total, docs — done
 
