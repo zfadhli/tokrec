@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { planTick, type TickFacts, type TickPlan } from "../src/core/plan"
 import type { LiveReason, RoomRef, Verdict } from "../src/core/verdict"
-import { verdictOf } from "../src/core/verdict"
+import { planTick, type TickFacts, type TickPlan, verdictOf } from "../src/core/verdict"
 
 const ROOM: RoomRef = { id: "123", title: "t", live: true }
 const STREAM = { url: "https://example.test/s.flv" }

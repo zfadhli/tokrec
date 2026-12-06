@@ -2,15 +2,14 @@
  * Recorder orchestrator — wires the TikTok client, stream download, and
  * RecordingJob into a single RecorderController.
  *
- * Policy lives in `core/plan.ts`; this file maps a TickPlan to effects and
- * owns the session state those effects mutate. Everything a tick needs is
- * constructed as a `const` in `start()` and passed in, so no call site has to
- * assert a non-null module-level `let` back into existence.
+ * Policy lives in `core/verdict.ts` (`planTick`); this file maps a TickPlan to
+ * effects and owns the session state those effects mutate. Everything a tick
+ * needs is constructed as a `const` in `start()` and passed in, so no call site
+ * has to assert a non-null module-level `let` back into existence.
  */
 
 import { EventEmitter } from "node:events"
-import { planTick, type TickFacts } from "../core/plan"
-import { verdictOf } from "../core/verdict"
+import { planTick, type TickFacts, verdictOf } from "../core/verdict"
 import { createHttpClient, type HttpClient, splitCookies } from "../io/http"
 import { downloadStream } from "../io/media/download"
 import { createMediaConverter, type MediaConverter } from "../io/media/ffmpeg"
