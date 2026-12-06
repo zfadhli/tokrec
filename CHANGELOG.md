@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.18.4] — 2026-12-06
+
+### Changed
+
+- **The tick policy lives in `core/verdict.ts`.** `core/plan.ts` held only
+  `TickFacts`, `TickPlan`, and `planTick`, and it imported its own domain types
+  back from `verdict.ts`. `verdictOf` answers what a tick's facts mean and
+  `planTick` answers what to do next, so they now sit in one module whose header
+  states that split. `core/` goes from five modules to four and now has no
+  imports at all, satisfying the purity rule by construction rather than by
+  convention.
+
+  No public change: `src/index.ts` never exported the tick types.
+
 ## [0.18.3] — 2026-12-06
 
 ### Fixed
