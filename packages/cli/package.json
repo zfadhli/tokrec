@@ -1,6 +1,6 @@
 {
   "name": "@zfadhli/tokrec-cli",
-  "version": "0.18.4",
+  "version": "0.19.0",
   "description": "TikTok live stream recorder CLI",
   "type": "module",
   "bin": {
@@ -15,7 +15,6 @@
   },
   "dependencies": {
     "@zfadhli/tokrec": "workspace:^",
-    "cac": "^7.0.0",
     "execa": "^9.6.1",
     "yocto-spinner": "^1.2.2",
     "yoctocolors": "^2.2.0"

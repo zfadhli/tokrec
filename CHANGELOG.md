@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0] — 2026-12-06
+
+`packages/cli/src` loses 484 lines (1097 → 613, −44%) and its `cac` dependency. `packages/tokrec` is unchanged and is republished only to keep the pair on one version.
+
+### Removed
+
+- **tmux mode.** `tokrec start`, `tokrec stop`, and `tokrec status` are gone, along with `src/tmux.ts`. One shell line replaces them: `tmux new -d -s tokrec-user 'tokrec -u user'`. The reason is that the subsystem was three commands and 93 lines of process supervision built on top of one tool, none of it covered by a test, while `record` is the surface people actually run. `tokrec -u <user>` is unchanged.
+
+- **The `setup` command.** `tokrec setup` was a 45-line interactive prompt whose only lasting effect was writing `./cookies.json`. The record path already prints `[WARN] No TikTok cookies found — log in at tiktok.com in Firefox or create cookies.json` when no store has a session, and `packages/cli/README.md` now documents the three-line file to write by hand. `./cookies.json` and the Firefox store are resolved exactly as before, in the same order.
+
+### Changed
+
+- **The terminal display is a function, not an object.** `ui.ts` no longer exposes a 23-method `Display` interface and the `createDisplay()` factory that implemented it: `attachDisplay()` prints, and `say`/`warn`/`info`/`checking`/`stopDisplay` cover the record flow's own lines. Every emitted line is unchanged, including the `[LOCK]` wording and the in-place rewrite of the `[OFF]` line. `showVersion` and `recordingError` were dead and are gone. `ui.ts` 342 → 199 lines.
+
+- **The Firefox `profiles.ini` parser is a lookup, not a state machine.** `parseFirefoxProfilesIni` now finds the `[Profile*]` block carrying `Default=1` and reads its `Path`/`IsRelative` values, instead of walking the file line by line. Same four behaviors, same null cases. `browser-cookies.ts` 207 → 177 lines. `readTikTokCookies` still reads through a snapshot of `cookies.sqlite` plus its `-wal` and `-shm`.
+
+- **Arguments are parsed by Node's stdlib `parseArgs`, not `cac`.** `cli.ts` 213 → 133 lines and `cac` leaves the dependency list. `--help` is now a hand-written 18-line block that exits 0; it used to exit 1 after printing, because the missing-user throw fired behind it. Every flag, default and validation message is unchanged, and `RecorderConfig` is byte-identical for argv that parsed before.
+
+### Fixed
+
+- **`tokrec someuser` works.** Both READMEs have always said the username may be passed as the first argument, and `cac` rejected it with `Fatal: Unused args: \`someuser\``. The stdlib parser takes positionals, so the documented form now produces the same config as `-u someuser`.
+
 ## [0.18.4] — 2026-12-06
 
 ### Changed

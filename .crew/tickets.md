@@ -1,153 +1,110 @@
-# Tickets — resolver chain extraction in `core/api`
+# Tickets — delete half of `packages/cli`
 
-Spec: `.crew/spec.md`. All work in `/home/envs4/workspaces/tokrec`, base commit `cf398d7`. Supersedes the age-protected-LIVE ledger (archived in git at `cf398d7`; its duplicate open t10 was reconciled 2026-10-15 — no mp4s tracked, `.gitignore:37`).
+Base commit `793d859` (`v0.18.4`). **Status: run complete 2026-12-06, five of seven tickets landed, tree green, nothing committed, nothing published.** Supersedes `.crew/spec.md` (resolver-chain plan, shipped — its ledger is closed, not archived here).
 
-Working rules for every ticket: read each file before editing it; `bun:test`; never touch `packages/*/test/fixtures/**` (Biome-excluded raw bytes); **no state-changing git commands** (`checkout`/`reset`/`clean`/`add`/`commit`/`stash`); report evidence — command, exit status, verbatim output. Line anchors below are as of `cf398d7`; locate symbols by name once earlier tickets shift them.
+## Result
+
+`wc -l packages/cli/src/*.ts` — **1097 → 693, −404 lines, −36.8%**.
+
+| file | before | after |
+|---|---|---|
+| `bin.ts` | 203 | 104 |
+| `browser-cookies.ts` | 207 | 177 |
+| `cli.ts` | 252 | 213 |
+| `ui.ts` | 342 | 199 |
+| `tmux.ts` | 93 | deleted |
+
+Gate at the end, from the repo root: `bun run typecheck` exit 0 · `bun test` **151 pass / 0 fail / 263 expect() / 14 files** · `bun run lint` exit 0, **5 warnings, 0 errors** (baseline) · `bun run build` exit 0 · packed tarball installs into a temp prefix and runs.
+
+**All four gate numbers are identical to trunk.** No test was deleted or weakened; the only test file edited is `test/ui.test.ts`, where the seven assertions are byte-identical and only the driver changed (the `Display` object they called no longer exists, so they emit recorder events instead).
+
+**Half (549) was not reached, and the plan predicted that.** t1–t4 measured −404. The remaining −144 was the `parseArgs` rewrite (t6), which t5 measured at −82 and therefore closed: the t6 threshold was ≥120 lines. t6's variant exists at `/tmp/parseargs-spike/src/cli.ts` (131 lines) with `18 pass / 0 fail`, `tsc` exit 0, byte-identical `RecorderConfig` across all 14 fields, and it additionally makes the documented `tokrec someuser` positional work. Landing it is a one-word operator decision, not a technical one: its `--help` text changes shape.
+
+## The metric
+
+`wc -l packages/cli/src/*.ts | tail -1` → **1097** on trunk at `793d859`. Half is **549**. Tests are not counted and were not deleted; they are the verification.
+
+Presentation collapse measured both ways before any ticket was written:
+
+| variant | ui.ts | delta |
+|---|---|---|
+| conservative — keep the `Display` interface and all 23 methods | 342 → 267 | −75 |
+| aggressive — delete `Display` entirely, print from `attachDisplay` | 342 → 199 | **−145** (landed) |
 
 ## Ledger
 
-- [x] t1 extract pure parsing to `parse.ts` (smith) — done — evidence: `bun test packages/tokrec` 59 pass/0 fail (108 expects), `bun run typecheck` exit 0, `bun run lint` exit 0 (5 pre-existing warnings); `parse.ts` 171 LOC with the 5 symbols, `tiktok.ts` 815→650, verbatim check OK, fixtures diff empty — [parallel-safe: no, needs: none]
-- [x] t2 extract Webcast primitives to `webcast.ts` (smith) — done — evidence: `bun test packages/tokrec` 59 pass/0 fail, typecheck exit 0, lint exit 0; `webcast.ts` 178 LOC with factory+5 fns, `tiktok.ts` 650→503, single `flagError()` call, 10 call sites retargeted, fixtures untouched — [parallel-safe: no, needs: t1]
-- [x] t3 extract page fetcher to `page-fetch.ts` (smith) — done — evidence: `bun test packages/tokrec` 59 pass/0 fail, typecheck exit 0, lint exit 0; `page-fetch.ts` 41 LOC, `tiktok.ts` 503→472, both call sites delegate, fixtures untouched — [parallel-safe: no, needs: t2]
-- [x] t4 `resolvers/types.ts` + `resolvers/page.ts` (smith) — done — evidence: `bun test packages/tokrec` 59 pass/0 fail, typecheck exit 0, lint exit 0; `types.ts` 26 LOC, `page.ts` 210 LOC (over criterion-5 budget → spun out as t4b), `tiktok.ts` 472→285, `LiveInfo` re-exported from `tiktok.ts`, throws propagate — [parallel-safe: no, needs: t3]
-- [x] t4b split page resolver under 150 LOC (smith) — done — evidence: `page.ts` 210→137 (<150), `sigi-legacy.ts` 76 LOC with `fetchSigiLegacy(sigi, ctx)`, tests 59 pass/0 fail, typecheck+lint exit 0 — [parallel-safe: no, needs: t4]
-- [x] t5 `resolvers/api-live.ts` (smith) — done — evidence: `api-live.ts` 84 LOC moved verbatim, internal catch → `flagError()+null`, `tiktok.ts` 285→203, tests 59 pass/0 fail, typecheck+lint exit 0 — [parallel-safe: no, needs: t4b]
-- [x] t6 `resolvers/profile.ts` (smith) — done — evidence: `profile.ts` 34 LOC, `tiktok.ts` 203→170, tail is resolver calls only, tests 59 pass/0 fail, typecheck+lint exit 0 — [parallel-safe: no, needs: t5]
-- [x] t7 chain wiring + `tiktok.ts` < 350 LOC (smith) — done — evidence: `tiktok.ts` 170→160 LOC, chain loop verified by read (reset → try resolve → non-null wins → catch flags+aborts), tests 59 pass/0 fail, typecheck+lint exit 0 — [parallel-safe: no, needs: t6]
-- [x] t8 per-source unit tests (smith) — done — evidence: `resolvers.test.ts` +7 tests/29 expects, all 6 required cases; `bun test packages/tokrec` 66 pass/0 fail; deviation: 404 does not flag (matches base — `!res.ok` short-circuits), true transport failure simulated via throwing `get`, counter==1 — [parallel-safe: yes, needs: t7]
-- [x] t9 full green gate (smith→orchestrator) — done — evidence (orchestrator inline): `bun run lint` exit 0 (0 errors, 5 pre-existing warnings), `bun run typecheck` exit 0 both pkgs, `bun test` 92 pass/0 fail/166 expects/10 files, `bun run build` exit 0 lib+cli; LOC: tiktok.ts 160, page 137, api-live 84, sigi-legacy 76, webcast 178, parse 171, page-fetch 41, profile 34, types 26 — [parallel-safe: no, needs: t1..t8]
-- [x] t10 spec-axis review (sage) — done — verdict: criteria 1–11 satisfied, behavior-preserving, no critical/major. Parity map: 5 old flag sites + reset all accounted for (old:164→tiktok.ts:135, old:269→chain catch :150-156, old:331→profile.ts:29, old:415→api-live.ts:79, old:450→webcast.ts:59); sources/refuse-sites/URLs/params byte-identical; `index.ts` diff empty; fixtures diff empty. Minors: (a) `ResolveContext.http` in brief+body but not spec sketch — matches old behavior, accepted; (b) page resolve no-catch routing verified same terminal behavior; (c) cosmetic comment drift → t12 — [parallel-safe: yes, needs: t9]
-- [x] t11 standards-axis review (scout) — done — verdict: no critical/major; tests exercise real logic; fixtures byte-untouched; no runtime cycle from type-only `LiveInfo` import; scope clean. Minors: (a) emitted `source` asserted only for api-live/sigi → t12; (b) stale header comment `tiktok.ts:4-8` → t12 — [parallel-safe: yes, needs: t9]
-- [x] t12 close review minors: comment drift + emitted-source assertions (smith) — done — evidence: `bun test packages/tokrec` 68 pass/0 fail (was 66) with 2 new delegated-`room-info` source-pinning tests; typecheck+lint exit 0; `tiktok.ts` header rewritten, 159 LOC; fixtures untouched — [parallel-safe: yes, needs: t10,t11]
+| ticket | change | planned Δ | actual Δ | state |
+|---|---|---|---|---|
+| t1 | delete the `Display` abstraction | −147 | −145 | **landed** |
+| t2 | shrink the `profiles.ini` parser | −27 | −30 | **landed** |
+| t3 | delete the tmux subsystem | −169 | −196 | **landed** |
+| t4 | delete the `setup` command | −50 | −51 | **landed** |
+| t5 | spike: `node:util parseArgs` | measure | −82, under threshold | **closed** |
+| t6 | land the stdlib parser | needs ≥120 | −82 | **not landed — operator call** |
+| t7 | gate, measured total, docs | — | — | **done** |
 
-## Briefs
+---
 
-### t1 — extract pure parsing to `parse.ts`
+## t1 — delete the `Display` abstraction — landed
 
-Create `packages/tokrec/src/core/api/parse.ts`. Move verbatim, signatures unchanged and exported: `SigiState` (tiktok.ts:645-679), `extractSigiState` (681-702), `extractUserFromUniversalData` (704-731), `extractStreamUrlFast` (733-764), `findStreamUrlRecursively` (766-810). No behavior edits, no reformatting beyond what `bun run lint` demands.
+- [x] **change:** `Display`, `createDisplay`, and the 23-method object literal are gone. `ui.ts` exports `attachDisplay(recorder, user, store?)` plus `say`/`warn`/`info`/`checking`/`stopDisplay`; spinner and recording-timer state are module-level. Dead `showVersion` and `recordingError` deleted.
+- [x] **result:** `ui.ts` 342 → 199, `bin.ts` 203 → 201 (149 once t3 removed the tmux dispatch).
+- [x] **verify:** `bun test packages/cli/test/ui.test.ts` 7 pass / 0 fail, assertions unchanged · `rg 'createDisplay|interface Display' packages/cli/src` exit 1 · full gate unchanged.
+- [x] **live:** built bin, 100 s run against `@tiktok`: `[WARN] Ignoring tt-target-idc-sign and tt-target-idc` → `[INFO] Firefox cookies loaded (28 sent)` → `[INFO] Polling started (every 1 min)` → `[OFF] @tiktok is offline` → in-place rewrite `\x1b[1A\r` with `[last online: 1m ago]` → `[INFO] Shutting down gracefully...` on SIGTERM. Every string the old module emitted is still present (checked literal by literal against `git show 793d859:packages/cli/src/ui.ts`).
+- [x] **perf:** `wc -l packages/cli/src/*.ts | tail -1` → 693 overall.
+- **note:** `attachDisplay` cyclomatic complexity went 21 → 26. The event switch is now denser because the formatting that lived in the method bodies sits inline. Accepted rather than split: splitting it would add lines to a ticket whose whole purpose is deletion, and 26 is not a review blocker for a four-channel router.
 
-`tiktok.ts` imports them from `./parse` and keeps no local copies. Update test imports only: `packages/tokrec/test/tiktok-api.test.ts:12-15` (keep `createTikTokApi` from `../src/core/api/tiktok`; move `extractSigiState`, `extractUserFromUniversalData`, `findStreamUrlRecursively` to `../src/core/api/parse`) and `packages/tokrec/test/tiktok.test.ts:2` (`findStreamUrlRecursively` from `../src/core/api/parse`). Test assertions byte-unchanged.
+## t2 — shrink the Firefox `profiles.ini` parser — landed
 
-Interface delta: `parse.ts` becomes the home of the four pure helpers; `tiktok.ts` no longer exports them.
+- [x] **change:** `parseFirefoxProfilesIni` is a 10-line lookup: split on `(?=^\[)` per section, take the `[Profile*]` block carrying `Default=1`, read its `Path`/`IsRelative`, join or return absolute, `null` when absent. `readTikTokCookies` untouched — still a snapshot copy of `cookies.sqlite` + `-wal` + `-shm`.
+- [x] **result:** `browser-cookies.ts` 207 → 177 (−30).
+- [x] **verify:** four parse tests pass (valid default profile, no default marked, `IsRelative=0` absolute, empty/corrupt → null); WAL-only snapshot test passes; `bun test` 151 pass / 0 fail; typecheck exit 0.
+- [x] **live:** the real store is read through the rewritten code — `findFirefoxCookieDb()` → `/home/envs4/.mozilla/firefox/1pese0rl.default-release/cookies.sqlite`, `readTikTokCookies` → **30 cookies**, and the built CLI reported `Firefox cookies loaded (28 sent)` (28 after the two stale cookie names are dropped).
+- **correction to the plan:** "no Firefox on this box" was wrong — `fd` does not follow the symlinked profile directory. Firefox is present, but this box has **no `profiles.ini`**, so resolution runs through the directory-scan fallback and `parseFirefoxProfilesIni` is not exercised in production here. Its four unit tests remain the only coverage; the ini path stays synthetic.
 
-### t2 — extract Webcast primitives to `webcast.ts`
+## t3 — delete the tmux subsystem — landed
 
-Create `packages/tokrec/src/core/api/webcast.ts` exporting:
+- [x] **change:** `src/tmux.ts` deleted (93 lines); three `CLIResult` arms and three `cli.command(...)` blocks out of `cli.ts`; the `tmux` import and three dispatch blocks out of `bin.ts`; tmux feature bullet, command rows, multi-user example block and two FAQ references out of `README.md`; command rows and the tmux requirement line out of `packages/cli/README.md`; `## [Unreleased] ### Removed` opened in `CHANGELOG.md`.
+- [x] **result:** `cli.ts` 252 → 219, `bin.ts` 201 → 149, `tmux.ts` gone. `--help` lists one command.
+- [x] **verify:** `rg -n tmux packages/cli/src` exit 1 · no live `tokrec start|stop|status` reference in either README (the only `tmux` left is the replacement shell line) · full gate unchanged at 151 pass / 0 fail.
+- [x] **live:** `bun packages/cli/dist/bin.mjs start -u x` no longer creates a session and exits non-zero; the record path on the same build produced the identical `[OFF]` line as trunk.
+- [x] **review:** operator authorised the cull when the plan was approved (`go`).
 
-```ts
-export type RoomApiResult<T> = { ok: true; value: T | null } | { ok: false; statusCode: number; body: string }
-export function createWebcastApi(http: HttpClient, debug: (msg: string) => void, flagError: () => void): {
-  fetchFromRoomApi: ...; fetchCheckAlive: ...; fetchStreamUrlFromApi: ...; fetchRoomInfoFromRoomApi: ...; resolveRefusedRoom: ...
-}
-```
+## t4 — delete the `setup` command — landed
 
-Move verbatim: `RoomApiResult` (tiktok.ts:41-45), `fetchFromRoomApi` (427-463), `fetchCheckAlive` (465-491), `resolveRefusedRoom` (493-509), `fetchRoomInfoFromRoomApi` (511-557), `fetchStreamUrlFromApi` (629-634). Replace every `lastFetchHadError = true` inside moved code with `flagError()`. `WEBCAST_BASE` moves here. `fetchRoomInfoFromRoomApi` imports `findStreamUrlRecursively` from `./parse`; `fetchStreamUrlFromApi` too.
+- [x] **change:** the 45-line `setup` block out of `bin.ts` (existence check, Firefox check, `prompt("  sessionid_ss cookie value:")`, `writeFileSync`), the registration and union arm out of `cli.ts`. The instruction the command printed now lives in `packages/cli/README.md` under **Writing `cookies.json` by hand**, with the exact file shape `{ "sessionid_ss": "<value>" }`.
+- [x] **result:** `bin.ts` 149 → 104, `cli.ts` 219 → 213.
+- [x] **verify:** `rg '"setup"|command === "setup"' packages/cli/src` exit 1 · `rg 'tokrec setup' README.md packages/cli/README.md` exit 1 · full gate unchanged.
+- [x] **live:** on the packed tarball, `tokrec setup` → `Fatal: Unused args: \`setup\``, exit 1, no prompt and no file written. `tokrec -u <user>` unaffected.
+- **note:** `tokrec setup` now fails via `cac`'s stray-positional rejection rather than the `<user> is required` config error the ticket predicted. The same pre-existing path makes the documented `tokrec someuser` positional fail — see t6.
 
-In `createTikTokApi`, construct once: `const webcast = createWebcastApi(http, debug, () => { lastFetchHadError = true })`, and change internal call sites (`fetchLiveInfo` primary/fallback paths, `fetchLiveInfoFromApi`, `fetchLiveInfoFromProfile`) to `webcast.*`.
+## t5 — spike: `node:util` `parseArgs` instead of `cac` — closed
 
-Interface delta: internal factory added; `lastFetchHadError` now reachable from the module only via callback.
+- [x] **change:** rewritten in `/tmp/parseargs-spike/src/cli.ts`, no repo file touched. All 13 flags, defaults and error messages preserved; `--help` hand-written to 18 lines; stderr banner reproduced; `--version` keeps the pre-existing exit-1 quirk and loses cac's ` linux-x64 bun-v…` suffix; unknown-flag wording becomes node's.
+- [x] **result:** `cli.ts` 213 → **131 (−82)**. `bun test test/cli.test.ts` **18 pass / 0 fail**, no assertion edited (the suite has 18 `test()` blocks; the ticket said 19). `tsc --noEmit` exit 0. `RecorderConfig` byte-identical to trunk over all 14 fields.
+- [x] **bonus measured:** wiring `allowPositionals` to the user costs +2 lines and makes `tokrec someuser` behave as both READMEs claim. No test changes.
+- [x] **verdict:** −82 does not clear the ≥120 threshold. **t6 closed.** The variant is parked at `/tmp/parseargs-spike/src/cli.ts` with the `--help` diff recorded above.
 
-### t3 — extract page fetcher to `page-fetch.ts`
+## t6 — land the stdlib argument parser — not landed
 
-Create `packages/tokrec/src/core/api/page-fetch.ts`. Move `TIKTOK_BASES` (tiktok.ts:37) and `tryFetchPage` (136-159) into `createPageFetcher(http: HttpClient, debug: (msg: string) => void)` returning the `tryFetchPage` function with the same signature `(user, path) => Promise<{ html, baseUrl } | null>`. WAF heuristic (`html.length < 5000 || html.includes("SlardarWAF")`) unchanged. `tiktok.ts` constructs it in `createTikTokApi` and delegates.
+- [ ] depends on: t4, t5 with a saving ≥ 120. **t5 measured −82, so this ticket does not run.** Its content is preserved in t5.
+- If the operator wants it: copy `/tmp/parseargs-spike/src/cli.ts` into the package, drop `cac` from `packages/cli/package.json`, update `bun.lock`, re-run the gate, and review the `--help` diff. Expected total **611 lines (−44%)**.
 
-Interface delta: internal factory; `TIKTOK_BASES` out of `tiktok.ts`.
+## t7 — gate, measured total, docs — done
 
-### t4 — `resolvers/types.ts` + `resolvers/page.ts`
+- [x] **verify:** `bun run typecheck` exit 0 · `bun test` 151 pass / 0 fail / 263 expect() / 14 files · `bun run lint` exit 0, 5 warnings, 0 errors · `bun run build` exit 0 · `wc -l packages/cli/src/*.ts` → **693** · every command and flag in both READMEs appears in the built `--help`, and `rg 'tokrec (setup|start|stop|status)'` over both READMEs exits 1.
+- [x] **live:** `bun pm pack --cwd packages/cli --destination /tmp/packcheck`, `bun add ../zfadhli-tokrec-cli-0.18.4.tgz` in a temp app → `node_modules/.bin/tokrec --help` prints the surviving surface, `tokrec setup` fails, one 100 s record run captured above.
+- [x] **docs:** `CHANGELOG.md` carries `## [Unreleased]` with `### Removed` (tmux mode, `setup`) and `### Changed` (display as a function, `profiles.ini` as a lookup). Version left at `0.18.4` — the bump and the publish are a separate go.
+- [ ] **open — operator:** whether to release this as `0.19.0` (command removals, so a minor for a 0.x line) and whether to take t6 first.
 
-Create `packages/tokrec/src/core/api/resolvers/types.ts`:
+## Residual findings
 
-```ts
-import type { HttpClient } from "../client"
-export interface LiveInfo { roomId: string | null; isLive: boolean; streamUrl: string | null; title: string | null; reason: LiveReason; source: string }
-export interface ResolveContext {
-  user: string
-  debug: (msg: string) => void
-  fetchPage: (user: string, path: string) => Promise<{ html: string; baseUrl: string } | null>
-  webcast: ReturnType<typeof createWebcastApi>
-  flagError: () => void
-}
-export interface RoomSource { readonly name: string; resolve(ctx: ResolveContext): Promise<LiveInfo | null> }
-```
+- **`--help` prints an empty `Commands:` section.** `cli.command("", ...)` is how `cac` registers the default action, so with every subcommand gone the group is empty. Cosmetic; t6's variant removes it.
+- **`tokrec someuser` is documented and broken.** Both READMEs say `(or pass as first argument)`; `cac` rejects the positional with `Fatal: Unused args`. Pre-existing at `793d859`, untouched here because it is not a deletion. t6's variant fixes it for +2 lines.
+- **`--version` exits 1** after printing `tokrec/0.18.4`. Pre-existing in `parseArgs`; not touched, per `AGENTS.md`.
 
-Move the `LiveInfo` declaration (tiktok.ts:636-643) into `types.ts`. `tiktok.ts` re-exports it (`export type { LiveInfo } from "./resolvers/types"`) so `recorder/index.ts` and both test files keep importing from `./tiktok`/`../src/core/api/tiktok` unchanged.
+## Closed, do not reopen
 
-Create `packages/tokrec/src/core/api/resolvers/page.ts` exporting `createPageSource(): RoomSource` (zero-arg; all collaborators arrive via `ctx`) with `name: "page"`. Move the page/SIGI phase of `fetchLiveInfo` (tiktok.ts:161-307, i.e. everything up to and including the universal-data block) plus `fetchLiveInfoFallback` (558-627) verbatim, with `http`→`ctx.fetchPage` only where the page fetch happens (`tryFetchPage(user, "/live")`); `ctx.flagError()` replaces `lastFetchHadError = true`. Do **not** add a top-level try/catch — throws must propagate (the orchestrator's existing outer catch reproduces today's abort).
-
-In `tiktok.ts`, `fetchLiveInfo` temporarily becomes: reset flag → `try { const info = await pageSource.resolve(ctx); if (info) return info } catch { flagError; return null }` → then the existing inline api-live + profile tail unchanged.
-
-Interface delta: `LiveInfo` file move + re-export; `RoomSource`/`ResolveContext` added.
-
-### t4b — split page resolver under 150 LOC
-
-Spec criterion 5 caps each resolver at 150 LOC; `resolvers/page.ts` is 210. Create `packages/tokrec/src/core/api/resolvers/sigi-legacy.ts` exporting `fetchSigiLegacy(sigi: SigiState, ctx: ResolveContext): Promise<LiveInfo | null>`; move the local `fetchLiveInfoFallback` from `page.ts` verbatim into it (signature adapted to `ctx`, calls `ctx.webcast.fetchStreamUrlFromApi`/`resolveRefusedRoom`, `findStreamUrlRecursively` from `../parse`). `page.ts` imports and calls it. No behavior change.
-
-### t5 — `resolvers/api-live.ts`
-
-Create `packages/tokrec/src/core/api/resolvers/api-live.ts` exporting `createApiLiveSource(): RoomSource`, `name: "api-live"`. Move `fetchLiveInfoFromApi` (tiktok.ts:344-425) verbatim; it takes `user` from `ctx`, calls `ctx.webcast.fetchStreamUrlFromApi` / `ctx.webcast.resolveRefusedRoom`, keeps its internal try/catch → `ctx.flagError(); return null`. `source: "api-live"` strings unchanged.
-
-`tiktok.ts` deletes the local function and calls the source from `fetchLiveInfo`.
-
-### t6 — `resolvers/profile.ts`
-
-Create `packages/tokrec/src/core/api/resolvers/profile.ts` exporting `createProfileSource(): RoomSource`, `name: "profile"`. Move `fetchLiveInfoFromProfile` (tiktok.ts:309-342) verbatim; `ctx.fetchPage(user, "")`, `ctx.webcast.fetchRoomInfoFromRoomApi`, internal catch → `ctx.flagError(); return null`.
-
-`tiktok.ts` deletes the local function and calls the source from `fetchLiveInfo`.
-
-### t7 — chain wiring
-
-In `createTikTokApi` construct the sources once: `pageSource`, `apiLiveSource`, `profileSource`, and `const sources: RoomSource[] = [pageSource, apiLiveSource, profileSource]`. `fetchLiveInfo` becomes:
-
-```ts
-async function fetchLiveInfo(user: string): Promise<LiveInfo | null> {
-  lastFetchHadError = false
-  const ctx: ResolveContext = { user, debug, fetchPage, webcast, flagError: () => { lastFetchHadError = true } }
-  for (const source of sources) {
-    try {
-      const info = await source.resolve(ctx)
-      if (info) return info
-    } catch (_err) {
-      debug(`fetchLiveInfo: ${source.name} threw — ...`)
-      lastFetchHadError = true
-      return null
-    }
-  }
-  return null
-}
-```
-
-Delete the now-empty inline phase code. `tiktok.ts` must end below 350 LOC and contain only: imports, `TikTokApi` interface, `LiveInfo` re-export, `createTikTokApi` (cache + wiring + five public methods), resets. Behavior to preserve exactly: throw in page phase aborts chain; api-live/profile internal catch continues to next source; non-null short-circuits; flag resets per tick.
-
-### t8 — per-source unit tests
-
-New `packages/tokrec/test/resolvers.test.ts` using `createMockHttp`/`loadFixture` from `test/utils/mock-http.ts` (read it first). Construct each source directly with a minimal `ResolveContext` (stub `flagError` counter). Minimum cases: (a) `createPageSource` with restricted fixture path → `source: "sigi"` or delegated `"room-info"`, `reason: "restricted"`/`"offline"` per existing fixture semantics; (b) `createApiLiveSource` with api-live JSON `status: 4` → `reason: "offline"`, `source: "api-live"`, `isLive: false`; (c) `createProfileSource` with a page whose universal data has `userId` but no `roomId` → returns `null`, no throw; (d) each source's `name` is unique and matches its emitted `source` strings. Assertions may reuse existing fixtures; do not add fixtures.
-
-### t9 — full green gate
-
-From repo root, report exit status + counts for: `bun run lint` (0 errors), `bun run typecheck`, `bun test` (all pass; report total), `bun run build` (lib then cli). Fix only regressions introduced by t1–t8. Also report `wc -l packages/tokrec/src/core/api/tiktok.ts` and per-resolver LOC.
-
-### t10/t11 — review gate
-
-- t10 (sage, spec axis): does the result satisfy `.crew/spec.md` acceptance criteria 1–11? Enumerate every path that sets `lastFetchHadError`, every `source` string, and the `4003110` handling in all three phases against `cf398d7`. Unsupported claim or missed criterion → report with file:line.
-- t11 (scout, standards axis): repo conventions (`AGENTS.md`), tests exercise real logic, fixtures untouched (`git diff` on fixtures empty), no leaked debug debris, no public-export change (`packages/tokrec/src/index.ts` identical), no scope creep.
-
-Both report findings with file:line and a severity each; orchestrator appends criticals as new tickets.
-
-### t12 — close review minors: comment drift + emitted-source assertions
-
-1. `packages/tokrec/src/core/api/tiktok.ts`: rewrite the stale file header (lines 4–8, currently describes SIGI `/live` + profile fallback as if inline) to describe the real shape — `createTikTokApi` orchestrates a thin cache plus an ordered source chain (page → api-live → profile) declared in `resolvers/`; parsing lives in `parse.ts`, Webcast endpoints in `webcast.ts`. Remove/replace the stale inline section comment before `fetchLiveInfo` that says "Internal: fetch and parse SIGI_STATE / Universal Data" (parsing no longer lives here). Comments only — zero code changes.
-
-2. `packages/tokrec/test/resolvers.test.ts`: add emitted-`source` assertions for the delegated paths so every source string is pinned by a direct test. Read the existing file and fixtures first, reuse their harness. Minimum: a `createProfileSource()` case where the profile page carries a roomId → resolves through `ctx.webcast.fetchRoomInfoFromRoomApi` and emits `source: "room-info"` (use the healthy `anomaliaa27-*` fixture pairing or the equivalent already used in `tiktok-api.test.ts`); if the page resolver's universal-data path is not already asserted to emit `"room-info"`, add that too. No fixture edits (read-only).
-
-Evidence required (command + exit status + verbatim relevant output): `bun test packages/tokrec`, `bun run typecheck`, `bun run lint`. Report under 250 words.
-
-## Architecture proposal — PR A–D (GitHub issues)
-
-Design: `docs/architecture-proposal.html` (untracked until committed). Base commit `c322f20`. Strictly sequential; the only breaking change lands in D.
-
-- [x] #29 A — move `core/` into `domain/ policy/ ports/ adapters/ session/`, relocate shared types, add `packages/tokrec/test/architecture.test.ts` guardrail. Zero runtime logic change; test assertions byte-unchanged — done in `99b1a73`, evidence: `bun run lint` 0 errors/5 warnings, `bun run typecheck` 0, `bun test` 99 pass/0 fail (95 + 4 guardrail), `bun run build` 0; fixtures diff empty; guardrail proven red by `node:fs` in `domain/verdict.ts` — deviations: same-zone edges allowed for every band, `root` allows `lib`, type-only edges exempt (documented in the test file) — [parallel-safe: yes for #30, needs: none]
-- [x] #30 B — `Verdict` + `verdictOf`, `Candidate` chain (fixes the `core/api/tiktok.ts:154` dead-end), delete 22 hand-built `LiveInfo` literals, `toLiveInfo` shim — done — evidence: `bun run lint` 0 errors/5 pre-existing warnings, `bun run typecheck` 0, `bun test` 114 pass/0 fail/206 expects/12 files (99 → 114: +10 `verdict.test.ts` table/shim, +1 chain-resilience, +1 page-fallback resilience, +3 `discover` unit), `bun run build` 0; architecture guardrail 4/4 pass; sage review found 2 majors fixed + re-gated: page-internal `failed` no longer skips sigi-legacy/universal-data (failure held aside, returned only if nothing hits), `discover` catches sync throws too, first failure kept as root cause; dead-end regression `packages/tokrec/test/tiktok-api.test.ts` "page source throw falls through to api-live" asserts `evidence=[{page,error},{api-live,hit}]`; no `RoomSource`/`flagError`/`resolveRefusedRoom`/`fetchRoomInfoFromRoomApi` left; src 2706→2725 net (verdict 30→108, new `candidates.ts` 58 + `chain.ts` 52, ports 26→35, types 17→26; probe 160→122, page 138→109, api-live 85→46, sigi-legacy 77→32, webcast 162→130) — deviations: net +19 not −80 because Verdict/Candidate infra (+219) offsets literal removal (−200); `verdictOf` is the only reason constructor (legacy `isLive`/`source` only in the `toLiveInfo` projection); a `failed` candidate outranks a later `miss` but room/denied end the chain; `api.getVerdict` added as the new surface, `getLiveInfo` now `toLiveInfo(await getVerdict)`; error/no-room verdicts are now cached for the tick (old `ensureCache` re-fetched after a null result); known `getLiveUrl` `ensureCache(cachedUser || roomId)` misuse left untouched (out of B scope) — [parallel-safe: no, needs: #29]
-- [x] #31 C — pure `planTick`, delete `decideTick` and the `onTick` if-chain, 24-row table test — done — evidence: `bun run lint` 0 errors/5 pre-existing warnings, `bun run typecheck` 0, `bun test` 135 pass/0 fail/232 expects/13 files, `bun run build` 0; architecture guardrail 4/4 pass; `packages/tokrec/src/policy/tick.ts` (50 LOC) exposes `TickFacts`/`TickPlan`/`planTick` with `stopRequested → user`, `live → record|poll`, `restricted|no-stream-url → hold`, `offline → one-shot stop|poll`, `no-room-id → gave-up at 10|poll`, `error → poll(note=failure.message)`; `decideTick` deleted and `session/index.ts` dispatches on `plan.kind` with no reason if-chain; `test/recorder-tick.test.ts` replaced by `test/plan-tick.test.ts` — 6 reasons × 4 fact sets = 24 rows + `stopRequested` precedence, 9-is-not-10, and one-shot-without-recording edges; post-recording `check_alive` re-check preserved — [parallel-safe: no, needs: #30]
-- [x] #32 D — `AbortScope`, `RecordingJob`, 16 → 4 events, `TikTokError.code` 11 → 5, CLI handlers, CHANGELOG `BREAKING` — done — evidence: `bun run lint` 0/5, `bun run typecheck` 0, `bun test` 135 pass/0 fail/232 expects/13 files, `bun run build` 0; `session/abort.ts` is the only controller, signal threaded through `HttpClient`, Webcast/page fetches, converter, stream download, and poll sleep — synthetic in-flight HTTP abort smoke: `bun /tmp/abort-smoke.ts` → `{"result":"aborted","elapsedMs":51}` exit 0 (target <500 ms); `session/job.ts` owns idempotent `finish()` and deletes `post-processing.ts` + `pendingRemuxes`; segmenting now reads ffmpeg `-segment_list pipe:1 -segment_list_type csv`, `test/job.test.ts` pins conversion events, `_partN` names, CSV durations, and utimes; events are exactly `verdict`, `record`, `progress`, `failure` (16 removed incl. the empty `recording:end` handler); `TikTokError.kind` → `.code` with only config-error/ffmpeg-not-found/ffmpeg-error/aborted/unknown and `AppErrorKind` deleted; `LiveInfo`/`toLiveInfo`/`getLiveInfo` deleted; versions 0.14.0 (both packages + bun.lock) and CHANGELOG has `## [0.14.0]` + `### BREAKING`; `bun packages/cli/dist/bin.mjs --help` prints the same surface with `tokrec/0.14.0`; CLI uses 4 subscriptions (one per event channel), `ui.ts` untouched — [parallel-safe: no, needs: #31]
-
-Gate for each: `bun run lint && bun run typecheck && bun test && bun run build` all exit 0, plus the ticket-specific evidence named in its issue. Do not start B before A's guardrail test is green.
+- **Relocating `browser-cookies.ts` into `packages/tokrec` does not work.** `packages/tokrec/test/architecture.test.ts:143` allows `index.ts` to export from `core/` and `app/` only, so an `io/` home is unreachable from the CLI; and the lib imports no `bun:*` today, so a statically re-exported `bun:sqlite` module would load-break every Node consumer of the library.
+- **`cli.ts`'s option table is already minimal.** The conservative prototype spent −35 lines deleting `OptionSpec`/`optsKey`/`set`/`atLeast`/`numberOf` and won them back as inline closures: net −4.
+- **`chain.ts` → `client.ts` merge** in the lib is closed by user decision (runtime import cycle, `architecture.test.ts` "no import cycle").

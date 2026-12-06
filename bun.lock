@@ -14,13 +14,12 @@
     },
     "packages/cli": {
       "name": "@zfadhli/tokrec-cli",
-      "version": "0.18.4",
+      "version": "0.19.0",
       "bin": {
         "tokrec": "./dist/bin.mjs",
       },
       "dependencies": {
         "@zfadhli/tokrec": "workspace:^",
-        "cac": "^7.0.0",
         "execa": "^9.6.1",
         "yocto-spinner": "^1.2.2",
         "yoctocolors": "^2.2.0",
@@ -28,7 +27,7 @@
     },
     "packages/tokrec": {
       "name": "@zfadhli/tokrec",
-      "version": "0.18.4",
+      "version": "0.19.0",
       "dependencies": {
         "execa": "^9.6.1",
         "peaknorm": "^0.7.0",
